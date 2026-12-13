@@ -58,6 +58,11 @@ test('018 受限终端未连接时拒绝默认写入，连接后检查、配置�
   }
   assert.equal(f.rows().length,0);assert.equal(existsSync(join(f.repo,'.codex-runs')),false);
   assert.throws(()=>f.service.project.connect(f.base),/Git/);
+  const subdir=join(f.repo,'项目子目录');
+  mkdirSync(subdir);
+  assert.throws(()=>f.service.project.connect(subdir),/根目录/);
+  assert.throws(()=>f.service.project.connect(join(f.repo,'.git')),/根目录/);
+  assert.ok(!connection(subdir));
   f.service.project.connect(f.repo);
   assert.ok(!f.service.project.status().contact);
   assert.match((await f.run('--check')).out,/通信成功/);

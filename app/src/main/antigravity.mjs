@@ -37,8 +37,11 @@ export async function projectService({ root, load, home, env, data, onError }) {
     }
     const repo=realpathSync(folder);
     if (!remember && folder!==repo) throw Error('项目实际路径已变更，请重新连接');
-    const git=spawnSync('git',['-C',repo,'rev-parse','--show-toplevel'],{env,windowsHide:true,shell:false,timeout:6000,encoding:'utf8'});
-    if (git.status!==0 || wait.repoKey(git.stdout.trim())!==wait.repoKey(repo)) throw Error('请选择已有 Git 仓库的根目录');
+    // 询问 Git 到根目录的层数，不比较可能使用短文件名或不同编码的绝对路径。
+    const git=spawnSync('git',['-C',repo,'rev-parse','--is-inside-work-tree','--show-cdup'],
+      {env,windowsHide:true,shell:false,timeout:6000,encoding:'utf8'});
+    if (git.error) throw Error('无法运行 Git（'+git.error.code+'），请检查 Git 安装');
+    if (git.status!==0 || git.stdout.trim()!=='true') throw Error('请选择已有 Git 仓库的根目录（Git '+git.status+'）');
     const link={repo,dir:checkedDir(repo,true),key:randomUUID(),seen:new Set(),pending:new Map()};
     heartbeat(link);
     if(remember && owned) sendMessage(owned,{repo});
