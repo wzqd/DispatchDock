@@ -1,15 +1,17 @@
+import { projectService } from './antigravity.mjs';
 import { parentPort, workerData } from 'node:worker_threads';
 import { watch, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 
-export async function createManaged(root, env = process.env, onError = console.error) {
+export async function createManaged(root, env = process.env, onError = console.error, data) {
   const load = file => import(pathToFileURL(join(root, file)).href);
   const [install, config, common, options] = await Promise.all([
     load('installer/lib/install.mjs'), load('skills/codex-dispatch/lib/config.mjs'), load('skills/codex-dispatch/lib/managed.mjs'),
     load('skills/codex-dispatch/lib/options.mjs')]);
   const home = config.homeDirectory(env), dir = join(home, 'managed');
+  const project = await projectService({ root, load, home, env, data, onError });
   const terminal = new Map();
   let watcher, timer, closed = false;
   const remove = file => { try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') onError(e); } };
@@ -61,6 +63,7 @@ export async function createManaged(root, env = process.env, onError = console.e
   }
   function scan() {
     if (closed) return;
+    project.scan();
     for (const name of readdirSync(dir)) {
       const file = join(dir, name);
       if (name.endsWith('.request.json')) {
@@ -89,12 +92,18 @@ export async function createManaged(root, env = process.env, onError = console.e
       watcher = watch(dir, safeScan); watcher.on('error', onError);
       timer = setInterval(safeScan, 200); safeScan();
     },
-    scan,
-    close() { closed = true; watcher?.close(); clearInterval(timer); }
+    scan, project,
+    close() { closed = true; project.close(); watcher?.close(); clearInterval(timer); }
   };
 }
 if (parentPort) {
-  const service = await createManaged(workerData.root);
+  const service = await createManaged(workerData.root,process.env,console.error,workerData.data);
   service.start(); parentPort.postMessage('ready');
-  parentPort.on('message', () => { service.close(); parentPort.close(); });
+  parentPort.on('message', msg => {
+    if (msg==='close') { service.close(); parentPort.close(); return; }
+    try {
+      const value = msg.action==='status' ? service.project.status() : service.project.connect(msg.folder);
+      parentPort.postMessage({id:msg.id,value});
+    } catch (e) { parentPort.postMessage({id:msg.id,error:e.message}); }
+  });
 }

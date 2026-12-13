@@ -185,12 +185,15 @@ export async function executeCodex(context, { platform = desktop, poll = 1000, t
     selection = await selectThread(server, context);
     ({ threadId, mode } = selection);
     if (!threadId) {
+      const strictRead = opts.review || (context.projectManaged && settings.sandbox === 'read-only');
       const result = await server.call('thread/start', {
-        cwd: root, ...threadSettings(settings), ...(opts.review ? { approvalPolicy: 'never' } :
+        cwd: root, ...threadSettings(settings), ...(strictRead ? { approvalPolicy: 'never' } :
           { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' }),
       });
-      if (opts.review && (result.approvalPolicy !== 'never' || result.sandbox?.type !== 'readOnly'))
+      if (strictRead && (result.approvalPolicy !== 'never' || result.sandbox?.type !== 'readOnly'))
         throw Error('Codex 没有确认只读权限，已取消评审');
+      if (context.projectManaged && !strictRead && !['readOnly','workspaceWrite'].includes(result.sandbox?.type))
+        throw Error('Codex 没有确认工作区权限，已取消派发');
       threadId = result.thread.id;
       selection.defaults = initialDefaults(selection.settings, result);
       if (!validThreadId(threadId)) throw Error('Codex 对话 ID 无效');

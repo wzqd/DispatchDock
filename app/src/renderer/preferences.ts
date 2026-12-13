@@ -24,6 +24,7 @@ export class PreferencesView {
     private container?: HTMLElement;
     private detecting = false;
     private busy = false;
+    private projectTimer?: ReturnType<typeof setInterval>;
     private installProgress = { done: 0, total: 0 };
     private error = '';
     private hostErrors = new Map<string,string>();
@@ -31,7 +32,7 @@ export class PreferencesView {
     private messageTimers = new Map<string,ReturnType<typeof setTimeout>>();
     constructor(private redrawShell: () => void, private redrawStatus: () => void) {}
     focusManaged() { this.container?.querySelector('#managed-section')?.scrollIntoView({block:'start'}); }
-    unmount() { this.container=undefined; this.active=''; }
+    unmount() { clearInterval(this.projectTimer); this.container=undefined; this.active=''; }
     async init() { this.settings = await window.dock.preferences('settings'); this.wizard = !this.settings.own.wizardDone; void this.detect(); }
     mount(container: HTMLElement, page: string, version: string) {
         this.container = container; this.active = page; this.version = version;
@@ -39,8 +40,28 @@ export class PreferencesView {
         container.replaceChildren();
         this.render();
         container.onclick = e => { void this.click(e).catch(error => { this.error = String(error.message || error); this.render(); }); };
-        if (page === 'connect') void this.detect();
+        clearInterval(this.projectTimer);
+        if (page === 'connect') {
+            void this.detect();
+            this.projectTimer=setInterval(()=>void this.updateProject(),2000);
+        }
         if (page === 'settings') void this.refreshSettings();
+    }
+    private async updateProject() {
+        const data=this.connections;
+        if (!data?.project?.repo || this.busy || this.detecting) return;
+        try {
+            const next=await window.dock.preferences('projectStatus');
+            if (this.active!=='connect' || data!==this.connections || this.busy || this.detecting) return;
+            if (JSON.stringify(data.project)===JSON.stringify(next)) return;
+            data.project=next;
+            this.render();
+        } catch {
+            if (data===this.connections && this.active==='connect') {
+                data.project={error:p.projectUnavailable};
+                this.render();
+            }
+        }
     }
     async refreshSettings() { try { this.settings = await window.dock.preferences('settings'); this.render(); this.redrawStatus(); } catch(e) { this.error=String(e); this.render(); } }
     async detect() {
@@ -58,6 +79,14 @@ export class PreferencesView {
         this.container.innerHTML = this.wizard ? this.wizardPage() : `<div class="doc scroll"><div class="page-h sticky"><h1>${({connect:c.connect,settings:c.settings,about:c.about} as Record<string,string>)[this.active]}</h1>${this.active === 'connect' ? `<span class="lead">${p.subtitle}</span><span class="sp"></span>${this.button(p.detect,'detect','',this.detecting?'disabled':'')}` : ''}</div><div class="doc-in">${banner(this.error)}${this.active === 'connect' ? this.connectPage() : this.active === 'settings' ? this.settingsPage() : this.aboutPage()}</div></div>`;
         const scroll = this.container.querySelector('.scroll'); if(scroll) scroll.scrollTop = top;
     }
+    private projectCard(project: Connections['project']) {
+        const folder=project?.repo;
+        const time=project?.lastTask || project?.contact;
+        const label=time ? (project?.lastTask?p.projectDone:p.projectOk)+' · '+new Date(time).toLocaleString() : p.projectPending;
+        const controls=this.button(folder?p.changeProject:p.connectProject,'connectProject','sm')+
+            (folder||project?.error?this.button(p.disconnectProject,'disconnectProject','sm quiet'):'');
+        return `<div class="card-b" data-project-status><b>${p.projectTitle}</b>${folder?`<div class="path mono">${esc(folder)}</div>${hint(this.settings.managed?label:p.projectOff)}${!time?hint(p.projectCheck):''}`:hint(p.projectHint)}${banner(project?.error||'')}${controls}</div>`;
+    }
     private connectPage() {
         const data = this.connections;
         if (!data) return hint(p.detecting);
@@ -68,7 +97,7 @@ export class PreferencesView {
             const buttons = [...h.actions].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).flatMap(action => action==='replace' ? h.skills.filter(s=>s.state==='custom').map(s=>this.button(p.actions[action],'host','sm',`data-host="${h.host}" data-operation="replace" data-skill="${s.skill}"`)) : [this.button(p.actions[action],'host',`sm ${action==='update'?'primary':action==='rollback'?'quiet':''}`,`data-host="${h.host}" data-operation="${action}"`)]).join('');
             const date=new Date(h.installedAt),pad=(n:number)=>String(n).padStart(2,'0');
             const installed=h.installedAt?p.lastInstall(`${pad(date.getMonth()+1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`):'';
-            return `<div class="card ${!h.detected?'is-off':custom?'is-warn':''}" data-host-card="${h.host}"><div class="card-h">${icon(h.host==='devin'?'robot-2-line':'terminal-line')}<b>${hostName(h.host)}</b><span class="aside">${h.detected?mark('ok')+p.detected:p.missingHost}</span></div><div class="card-b">${h.detected?`<div class="path mono">${esc(h.root)}</div>${skills}${h.skills.some(s=>s.skill==='codex-dispatch'&&s.state==='custom')?hint(p.customHelp):''}`:hint(p.hostMissing(hostName(h.host)))}${banner(this.hostErrors.get(h.host)||'')}</div>${h.detected?`<div class="card-f"><span class="note" role="status">${esc(this.messages.get(h.host)||(custom?p.customIdle:installed))}</span>${buttons}</div>`:''}</div>`;
+            return `<div class="card ${!h.detected?'is-off':custom?'is-warn':''}" data-host-card="${h.host}"><div class="card-h">${icon(h.host==='devin'?'robot-2-line':'terminal-line')}<b>${hostName(h.host)}</b><span class="aside">${h.detected?mark('ok')+p.detected:p.missingHost}</span></div><div class="card-b">${h.detected?`<div class="path mono">${esc(h.root)}</div>${skills}${h.skills.some(s=>s.skill==='codex-dispatch'&&s.state==='custom')?hint(p.customHelp):''}`:hint(p.hostMissing(hostName(h.host)))}${banner(this.hostErrors.get(h.host)||'')}</div>${h.host==='antigravity' && (h.detected || data.project?.repo || data.project?.error) ? this.projectCard(data.project) : ''}${h.detected?`<div class="card-f"><span class="note" role="status">${esc(this.messages.get(h.host)||(custom?p.customIdle:installed))}</span>${buttons}</div>`:''}</div>`;
         }).join('');
         const a = data.codex;
         const agent = `<div class="card ${a.installed?'':'is-fail'}"><div class="card-h">${icon('terminal-box-line')}<b>Codex CLI</b><span class="aside">${mark(a.installed?'ok':'fail')}${a.installed?p.runnable:p.notFound}</span></div><div class="card-b">${a.installed?kv(p.version,a.version!)+kv(p.location,a.path||p.auto)+kv(p.login,p.loginStates[a.login],a.login==='in'?'ok':a.login==='out'?'warn':'skip'):kv(p.version,p.codexMissing,'fail')+hint(p.codexHelp)}${a.change?hint(p.versionChange(a.change.old,a.change.next))+this.button(p.ack,'ack','sm quiet'):''}</div><div class="card-f">${a.path?this.button(p.reset,'reset','sm quiet'):''}${this.button(p.choose,'choose','sm')}${!a.installed?this.button(p.detect,'detect','sm primary'):''}</div></div>`;
@@ -115,6 +144,15 @@ export class PreferencesView {
     private async click(e: MouseEvent) {
         const b=(e.target as Element).closest<HTMLButtonElement>('button'); if(!b||b.disabled||this.busy) return;
         const d=b.dataset;
+        if(d.pref==='connectProject' || d.pref==='disconnectProject') {
+            this.busy=true; this.error=''; this.render();
+            try {
+                await window.dock.preferences(d.pref);
+                await this.refreshSettings();
+                await this.detect();
+            } finally { this.busy=false; this.render(); }
+            return;
+        }
         if(d.setting) {
             const key=d.setting;
             menu(b,[{label:p.follow(this.settings.current[key]),run:()=>{void this.save(key,null);}},...(key==='model'?[{label:p.customModel,run:()=>this.modelInput(b)}]:(key==='effort'?['minimal','low','medium','high','xhigh','max','ultra','persistent']:['default','priority','flex']).map(value=>({label:value,run:()=>{void this.save(key,value);}})))],true); return;

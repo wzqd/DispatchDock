@@ -1,7 +1,8 @@
 import { readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { nativeTheme } from 'electron';
+import { dialog, nativeTheme } from 'electron';
+import { spawnSync } from 'node:child_process';
 
 interface Harness {
     evaluate: (expression: string) => Promise<any>;
@@ -51,6 +52,25 @@ export async function capturePreferences(h: Harness) {
     await check('连接页展示 Antigravity 已安装技能', '!!document.querySelector("[data-host=antigravity][data-operation=reinstall]")');
     await evaluate('document.querySelector("[data-host-card=antigravity]").scrollIntoView({block:"center"})');
     await save('connect-antigravity');
+    const repo=path.join(home,'project-018');
+    assert.equal(spawnSync('git',['init','-q',repo],{windowsHide:true}).status,0);
+    const {showOpenDialog,showMessageBox}=dialog;
+    try {
+        Object.assign(dialog,{showOpenDialog:async()=>({canceled:false,filePaths:[repo]}),showMessageBox:async()=>({response:1})});
+        await click('[data-pref=connectProject]');
+        await wait('!!document.querySelector("[data-pref=disconnectProject]") && !document.querySelector("[data-pref=disconnectProject]").disabled');
+        await check('连接后等待真实检查','document.querySelector("[data-project-status]").textContent.includes("等待实际检查")');
+        const entry=path.join(user,'.gemini/config/skills/codex-dispatch/codex-task.mjs');
+        const probe=spawnSync(process.env.DISPATCHDOCK_TEST_NODE!,[entry,'--check'],{cwd:repo,
+            env:{...process.env,ANTIGRAVITY_AGENT:'1',CLAUDECODE:''},windowsHide:true,encoding:'utf8',timeout:10000});
+        assert.equal(probe.status,0,probe.stderr);
+        await wait('document.querySelector("[data-project-status]").textContent.includes("已收到检查")');
+        await evaluate('document.querySelector("[data-host-card=antigravity]").scrollIntoView({block:"center"})');
+        await save('antigravity-project');
+        await click('[data-pref=disconnectProject]');
+        await wait('!document.querySelector("[data-pref=disconnectProject]") && !document.querySelector("[data-pref=connectProject]").disabled');
+        await evaluate('window.dock.preferences("save",{key:"managed",value:false})');
+    } finally { Object.assign(dialog,{showOpenDialog,showMessageBox}); }
     await evaluate('document.querySelector("[data-host-card=claude-code]").scrollIntoView({block:"center"})');
     await check('连接页通过假 Codex 检测版本和登录状态','document.querySelector(".doc-in").textContent.includes("codex-cli 0.156.1") && document.querySelector(".doc-in").textContent.includes("已登录")');
     await writeFile(marker,JSON.stringify({...JSON.parse(originalMarker),version:'0.0.1'}));

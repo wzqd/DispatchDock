@@ -18,7 +18,7 @@ export function readConfig(home) {
   const file = join(home, 'config.json');
   let text;
   try { text = readFileSync(file, 'utf8'); }
-  catch (error) { return { file, exists: error.code !== 'ENOENT', config: {}, reason: error.code === 'ENOENT' ? null : `读取失败：${error.code}` }; }
+  catch (error) { return { file, denied: ['EPERM','EACCES'].includes(error.code), exists: error.code !== 'ENOENT', config: {}, reason: error.code === 'ENOENT' ? null : `读取失败：${error.code}` }; }
   let config;
   try { config = JSON.parse(text); }
   catch { return { file, exists: true, config: {}, reason: '不是有效的 JSON' }; }
@@ -82,6 +82,7 @@ export function writeConfig(home, changes = {}, { init = false } = {}) {
 }
 export function formatConfig(home, env = process.env) {
   const state = loadConfig(home, {}, env);
+  if (state.denied) throw Error('无法读取配置（'+state.reason+'），未采用内置默认值。请检查当前终端的文件访问权限。');
   const lines = [`配置文件：${state.file}（${state.exists ? '已存在' : '不存在'}）`];
   if (state.reason) lines.push(`无法读取（${state.reason}）`);
   // 中文字符占两列；保留原有列宽，不引入终端格式化依赖。

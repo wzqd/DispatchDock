@@ -7,7 +7,7 @@ module.exports = {
   npmRebuild: false,
   files: [
     'main.cjs', 'preload.cjs', 'renderer.js', '*.html', '*.css',
-    'preferences.mjs', 'managed.mjs', 'package.json',
+    'preferences.mjs', 'managed.mjs', 'antigravity.mjs', 'package.json',
     'skills/**/*', 'installer/**/*', 'fonts/**/*', 'icons/**/*',
     'LICENSE', 'THIRD_PARTY_NOTICES.md',
     '!node_modules/**/*',

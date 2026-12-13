@@ -8,7 +8,7 @@ import { Registry, reportText } from './registry';
 import { createPlatform } from './platform';
 import { readEvents, validCursor } from './events';
 import type { Task, Snapshot } from '../shared/types';
-import { c } from '../shared/copy';
+import { c, p } from '../shared/copy';
 const home = process.env.CODEX_DISPATCH_HOME || (process.platform === 'win32' ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'codex-dispatch') : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'codex-dispatch'));
 // 隔离任务连同 Electron 缓存一起放在临时 home，避免开发触及用户配置。
 if (process.env.CODEX_DISPATCH_HOME)
@@ -99,9 +99,23 @@ app.whenReady().then(async () => {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
     registry = new Registry(home, data, platform, () => publish(), finished, errors);
-    managedWorker = new Worker(path.join(__dirname, 'managed.mjs'), { workerData: { root: __dirname } });
+    managedWorker = new Worker(path.join(__dirname, 'managed.mjs'), { workerData: { root: __dirname, data } });
     await new Promise<void>((resolve, reject) => { managedWorker.once('message', () => resolve()); managedWorker.once('error', reject); });
     managedWorker.on('error', errors);
+    const requests = new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void}>();
+    managedWorker.on('message', ({id,value,error}) => {
+        const call=requests.get(id);
+        if (!call) return;
+        requests.delete(id);
+        if (error) call.reject(Error(error)); else call.resolve(value);
+    });
+    managedWorker.on('exit', () => { for(const call of requests.values()) call.reject(Error(p.projectUnavailable)); requests.clear(); });
+    const project = (action:'connect'|'status',folder?:string) => new Promise<any>((resolve,reject)=>{
+        if (managedWorker.threadId===-1) return reject(Error(p.projectUnavailable));
+        const id=++requestId;
+        requests.set(id,{resolve,reject});
+        managedWorker.postMessage({id,action,folder});
+    });
     await registry.start();
     // IPC 只接受来自本窗口主 frame 的有限操作，路径全部从已读取的任务导出。
     const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle(name, (e, ...args) => { if (e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame)
@@ -111,15 +125,29 @@ app.whenReady().then(async () => {
         throw Error(c.changed); return t; };
     handle('preferences', async (action, payload) => {
       const operation = async () => {
-        if (typeof action !== 'string' || !['settings','detect','save','own','finish','ack','install','choosePath','openConfig'].includes(action)) throw Error('Invalid preference action');
+        if (typeof action !== 'string' || !['settings','detect','save','own','finish','ack','install','choosePath','openConfig','connectProject','disconnectProject','projectStatus'].includes(action)) throw Error('Invalid preference action');
         if (payload !== undefined && (!payload || typeof payload !== 'object' || Array.isArray(payload))) throw Error('Invalid payload');
         if (action === 'openConfig') { await mkdir(home, { recursive: true }); const error = await shell.openPath(home); if (error) throw Error(error); return; }
+        if (action==='projectStatus') return project('status');
+        if (action==='disconnectProject') return project('connect');
+        if (action==='connectProject') {
+            const selected=await dialog.showOpenDialog(win,{title:p.connectProject,properties:['openDirectory']});
+            if (selected.canceled || !selected.filePaths[0]) return;
+            const folder=selected.filePaths[0];
+            const check=await dialog.showMessageBox(win,{type:'question',message:p.trustProject,detail:folder+'\n\n'+p.trustDetail,
+                buttons:[c.cancel,p.trustConfirm],defaultId:0,cancelId:0});
+            if (check.response!==1) return;
+            const linked=await project('connect',folder);
+            if (!(await preferences('settings')).managed) await preferences('save',{key:'managed',value:true});
+            return linked;
+        }
         if (action === 'choosePath') {
             const selected = await dialog.showOpenDialog(win, { properties: ['openFile'], ...(process.platform === 'win32' ? { filters: [{ name: 'Codex', extensions: ['exe','cmd','js'] }] } : {}) });
             if (selected.canceled) return null;
             action = 'save'; payload = { key: 'path', value: selected.filePaths[0] };
         }
         const result = await preferences(action, payload);
+        if (action==='detect') result.project=await project('status');
         if (result?.own) notifications = result.own.notifications;
         if (action === 'own' && payload?.key === 'theme') nativeTheme.themeSource = result.own.theme;
         return result;

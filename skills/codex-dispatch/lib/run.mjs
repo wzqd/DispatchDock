@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import { relative, resolve as resolvePath } from 'node:path';
 import { createInterface } from 'node:readline';
-import { configCommand, homeDirectory, loadConfig } from './config.mjs';
+import { connection, projectHelp, viaProject } from './project.mjs';
+import { configCommand, homeDirectory, loadConfig, readConfig } from './config.mjs';
 import { dispatcher, parseArgs, taskDetails } from './options.mjs';
 import { recordPaths, registryWriter } from './records.mjs';
 import { clip, formatProgress, progressFooter, progressHeader } from './progress.mjs';
@@ -15,6 +16,21 @@ import { killProcessTree } from './process.mjs';
 import { canonicalPath } from './paths.mjs';
 
 export async function run({ adapter, scriptPath, args = process.argv.slice(2), env = process.env, root = process.cwd() }) {
+  const control = ['--config','--check','--wait','--stop','--run-request'].includes(args[0]);
+  const direct = control ? null : parseArgs(args);
+  const agy = dispatcher(direct?.opts.host,env,scriptPath ?? '').host === 'antigravity';
+  if (args[0] !== '--run-request' && (!env.CODEX_DRY_RUN || control)) {
+    if (agy || args[0] === '--check') {
+      const link = connection(root);
+      if (link) return viaProject(root,args,link);
+      if (args[0] === '--check') throw Error('当前目录没有可用的项目连接。' + projectHelp);
+    }
+    if (control && (agy || args[0] === '--config')) {
+      const state = readConfig(homeDirectory(env));
+      if (state.denied) throw Error('无法读取配置（'+state.reason+'），未采用内置默认值，未派发。' +
+        (agy ? projectHelp : '请检查当前终端的文件访问权限。'));
+    }
+  }
   if (args[0] === '--stop') {
     if (args.length !== 2 || !args[1] || args[1].startsWith('--')) throw Error('用法：node codex-task.mjs --stop <记录名>');
     return stopTask(homeDirectory(env), root, args[1]);
@@ -34,20 +50,24 @@ export async function run({ adapter, scriptPath, args = process.argv.slice(2), e
   const request = requestFile ? JSON.parse(readFileSync(requestFile, 'utf8')) : null;
   if (request && !validRequest(request)) throw Error('请求文件无效');
   if (request) root = request.repo;
-  const parsed = request ? { task: request.args.task, extra: request.args.extra, opts: { name: request.name, thread: request.args.thread, newThread: request.args.newThread, background: request.args.background, review: request.args.review, ...(request.args.role ? { role: request.args.role } : {}) } } : parseArgs(args);
+  const parsed = request ? { task: request.args.task, extra: request.args.extra, opts: { name: request.name, thread: request.args.thread, newThread: request.args.newThread, background: request.args.background, review: request.args.review, ...(request.args.role ? { role: request.args.role } : {}) } } : direct;
   const details = taskDetails(root, parsed);
   const dryRun = !request && !!env.CODEX_DRY_RUN;
   const started = Date.now();
-  // dry-run 在读取配置、检测 agent、创建目录之前返回。
+  const home = homeDirectory(env);
+  // 权限拒绝时不创建空的任务记录。预览模式不读取配置。
+  const state = request ? { settings: { ...request.settings, watchWindow: 'never' }, warning: null, config: {} }
+    : dryRun ? {} : loadConfig(home, parsed.opts, env);
+  if (state.denied) throw Error('无法读取配置（'+state.reason+'），未采用内置默认值，未派发。' +
+    (agy ? projectHelp : '请检查当前终端的文件访问权限。'));
   const paths = request ? existingPaths(root, request.name) : recordPaths(root, details.name, progressHeader(details.title, details.role?.name, started), dryRun);
   if (dryRun) {
     console.log(`记录名：${paths.name}\n----\n${details.prompt}\n----（接着已有同样完整说明的对话时，改发：）\n${details.shortPrompt}`);
     return 0;
   }
   console.log(`记录名：${paths.name}\n进度：${paths.progress}`);
-  const home = homeDirectory(env);
   const registry = registryWriter(home);
-  const { settings, warning, config, sources } = request ? { settings: { ...request.settings, watchWindow: 'never' }, warning: null, config: {} } : loadConfig(home, parsed.opts, env);
+  const { settings, warning, config, sources } = state;
   const overrides = request ? request.args.overrides ?? [] :
     overrideKeys.filter(key => sources[key] === '命令行' || sources[key].startsWith('环境变量 '));
   writeFileSync(paths.raw, '');
@@ -140,7 +160,7 @@ export async function run({ adapter, scriptPath, args = process.argv.slice(2), e
     try {
       const result = await adapter.execute({ root, home, id, title: details.title, role: details.role?.name ?? null, prompt: details.prompt,
         instructions: details.instructions, shortPrompt: details.shortPrompt,
-        settings, opts: parsed.opts, explicitSettings: overrides.length > 0, env, detection, spawned, write,
+        settings, opts: parsed.opts, projectManaged: /^agy-[a-f0-9-]{36}$/.test(id), explicitSettings: overrides.length > 0, env, detection, spawned, write,
         thread: data => registry({ event: 'thread', id, ...data, at: Date.now() }),
         announce: text => { progress(text); if (!request && !interactive) console.log(text); },
       });

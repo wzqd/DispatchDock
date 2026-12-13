@@ -104,6 +104,7 @@ export interface Settings {
     own: { notifications: boolean; theme: 'system' | 'light' | 'dark'; wizardDone: boolean };
 }
 export interface Connections {
+    project?: {repo?: string; contact?: number; lastTask?: number; error?: string};
     availableVersion: string;
     hosts: { host: string; detected: boolean; root: string; installedAt: number; actions: string[]; skills: { skill: string; version: string | null; state: string; checked: boolean }[] }[];
     codex: { installed: boolean; version: string | null; login: string; path: string | null; change?: { old: string; next: string } };

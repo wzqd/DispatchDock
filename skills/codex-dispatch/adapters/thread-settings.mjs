@@ -56,15 +56,17 @@ async function readThread(server, threadId) {
   catch (error) { if (!missing(error)) throw error; }
 }
 
-export async function selectThread(server, { root, home, role, opts, settings }) {
+export async function selectThread(server, { root, home, role, opts, settings, projectManaged }) {
   if (opts.thread) {
     if (!await readThread(server, opts.thread)) throw Error(`找不到指定的对话 ${opts.thread}`);
     return { threadId: opts.thread, mode: 'specified', settings: null };
   }
   const wanted = await requested(server, root, settings);
   const fresh = { mode: 'new', settings: wanted };
-  if (opts.newThread || opts.review) return fresh;
+  if (opts.newThread || opts.review || (projectManaged && (!wanted || settings.sandbox === 'read-only'))) return fresh;
   for (const candidate of threadCandidates(join(home, 'runs.jsonl'), root, role)) {
+    // 仅复用同一项目连接派出的任务，避免接到其他派活方的对话。
+    if (projectManaged && !/^agy-[a-f0-9-]{36}$/.test(candidate.id)) continue;
     const { threadId } = candidate;
     const data = await readThread(server, threadId);
     const reason = !data ? ' 已不存在' : wanted ? difference(candidate, data, wanted) : '';
