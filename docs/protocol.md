@@ -37,11 +37,12 @@
 | `spawned` | `id`、`codexPid`、`at`；**`agentPid`**（和 `codexPid` 相同，新读取方用它） |
 | `end` | `id`、`exit`、`at`、`minutes` |
 | `interrupted` | `id`、`signal`、`at` |
-| **`thread`**（011） | `id`、`threadId`（Codex 对话 ID）、`mode`（`"new"` / `"resume"` / `"specified"`）、`runner`（`"desktop"` / `"background"`）、`at`。拿到对话 ID 后写一条；执行方式中途改变（后台改为交给桌面版）时再写一条，读取方以最后一条为准 |
+| **`thread`**（011） | `id`、`threadId`（Codex 对话 ID）、`mode`（`"new"` / `"resume"` / `"specified"`）、`runner`（`"desktop"` / `"background"`）、`at`；**`settings`**（014，可选）：这个对话的设置 `{ model, effort, tier, sandbox }`，取法见第 10 节，新开、接着上次时写，接着指定的对话写 null。`defaults`（可选）只保存未配置项由 Codex 补出的初始值。桌面新对话准备时先写 `ready: false`，准备成功再写一条省略 `ready` 的事件。其他对话拿到 ID 后写一条。执行方式中途改变（后台改为交给桌面版）时再写一条，读取方以最后一条为准 |
 
 - `interrupted` 的 `signal`：派发脚本收到的信号名（`SIGINT`、`SIGTERM`、`SIGBREAK`、`SIGHUP`）；`stopped-by-app`（在监控软件里停止）；`stopped-by-command`（派发脚本的 `--stop`，见第 9 节）；`stopped-in-codex`（交给桌面版的任务在 Codex 桌面版里被停止，011）。其他读取方可能写自己的值，读取方不认识的值一律按"中断"处理。
 - `model` / `effort` / `tier` 在没有覆盖、交给干活方自己配置时写 `null`。旧的读取方显示时可能出现空白，这是可以接受的退化。
-- `dispatcher`：`{ "host": "claude-code" | "devin" | "unknown", "session": <宿主会话 ID 或 null> }`。识别顺序：命令行 `--host` > 环境变量 `CLAUDECODE=1`（Claude Code，会话取 `CLAUDE_CODE_SESSION_ID`）> 脚本路径含 `devin`（Devin 的技能目录）> `unknown`。Devin 没有可用的会话 ID 环境变量，`session` 写 null。会话 ID 只写进本机清单，不进任何仓库文件。
+- `start.review`（017，可选）为 true 表示独立只读评审。未声明时为普通派发。
+- `dispatcher`：`{ "host": "claude-code" | "antigravity" | "devin" | "unknown", "session": <宿主会话 ID 或 null> }`。识别顺序：命令行 `--host` > 环境变量 `CLAUDECODE=1`（Claude Code，会话取 `CLAUDE_CODE_SESSION_ID`）> 环境变量 `ANTIGRAVITY_AGENT` 非空或脚本路径在 `.gemini/config/skills/` 下（Antigravity，会话取 `ANTIGRAVITY_CONVERSATION_ID`，缺失写 null）> 脚本路径含 `devin`（Devin 的技能目录）> `unknown`。Devin 没有可用的会话 ID 环境变量，`session` 写 null。会话 ID 只写进本机清单，不进任何仓库文件。
 
 ## 3. 每个任务的文件
 
@@ -88,7 +89,7 @@
 - 中间每行 `[HH:MM:SS] <前缀><内容>`，前缀：`说：`、`思考：`、`运行：`、`  命令失败（exit N）：`、`新增文件：` / `修改文件：` / `删除文件：`、`计划：`、`搜索：`、`工具：`、`一轮结束（…）`、`出错：`、`配置：`；`text` 事件没有前缀
 - 旧版里 `item.error` 用的"错误："统一成"出错："；启动失败也写成"出错：…"。读取方仍应把旧日志里的"错误："当作出错
 - `配置：` 行只在配置有问题时出现，紧跟在首行之后，最多一行（见第 4 节）
-- `对话：`、`执行：`（011）：用哪个 Codex 对话、在哪里执行，紧跟在首行和可能的 `配置：` 行之后，执行中可能再出现（例如改为交给桌面版）。文案见 `docs/specs/011-codex-threads.md`「文案」
+- `对话：`、`执行：`（011）：用哪个 Codex 对话、在哪里执行，紧跟在首行和可能的 `配置：` 行之后，执行中可能再出现（例如改为交给桌面版）。文案见 `docs/specs/011-codex-threads.md`「文案」；014 新增设置不同、无法确认或读取配置失败时的 `对话：` 行，文案见 `docs/specs/014-thread-settings.md`「文案」
 - `指令：`（013）：接着一个已经收到过同样完整说明的对话时，派发只发简短提醒和任务，并写这一行，位置在 `对话：`、`执行：` 之后；发完整版时没有这一行。文案见 `docs/specs/013-short-followup-prompt.md`「文案」
 - 末行 `=== Codex 结束：exit=<码>，用时 <分钟> 分钟，汇报在 <路径> ===`
 
@@ -135,7 +136,7 @@
 
 目的和取舍见 `docs/requirements.md` 2.5。只有同时满足以下三条才走本节，否则照常由派发脚本自己运行：
 - `config.json` 的 `managed` 为真；
-- `viewer.json` 的 `pid` 存活；
+- `viewer.json` 的 `pid` 存活。受限终端查询进程收到 `EPERM` 或 `EACCES` 时，允许尝试托管，仍需等软件认领。进程不存在则直接运行。
 - `viewer.json` 的 `acceptsManaged` 为真。
 
 目录 `<home>/managed/`。三方：
@@ -153,6 +154,7 @@
    ```
    - 可选字段 `app`：等待者从 `viewer.json` 的 `app` 取的软件名（去首尾空白，最长 40 个字符，超长截断；读不到或不合法用 `DispatchDock`）。执行者写托管提示时用它，没有这个字段就用 `DispatchDock`。下文提示里的 `<软件名>` 都指它。
    - `settings` 是等待者已经按优先级算好的结果，执行者直接用，不再读环境变量和 `config.json`。
+   - `args.review`（017，可选）为 true 时 `newThread`、`background` 必须为 true，`thread` 为空，`settings.sandbox` 必须为 `read-only`。执行者按评审语义构造指令，不执行待审文件内的任务。
    - `args` 可选字段（011）：`thread`（指定的对话 ID 或 null）、`newThread`（布尔）、`background`（布尔），对应命令行的 `--thread`、`--new-thread`、`--background`；`overrides`（字符串数组，取值 `model` / `effort` / `tier` / `sandbox`）：等待者那边通过命令行或环境变量显式指定了的设置，只来自配置文件或内置默认的不算。缺失按 null / false / 空数组处理。
    - `env` 只放找到和运行干活方需要的、**不含机密**的变量：`PATH`、`CODEX_HOME`、`HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA`、`TEMP`、`TMP`、`TMPDIR`、`SystemRoot`、`ComSpec`、`PATHEXT`、代理变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`）、`OPENAI_BASE_URL`。**密钥、令牌一律不写进请求文件**（例如 `OPENAI_API_KEY`）。执行者的环境 = 软件自己的环境，再用请求里的 `env` 覆盖。
 2. **软件认领**：发现请求后先核对，通过后用**改名**认领：`<id>.request.json` → `<id>.claimed.json`，改名成功才算认领。随后启动执行者：`<node> <script> --run-request <claimed 文件>`。
@@ -206,6 +208,9 @@ node codex-task.mjs --stop <记录名>
 
 ## 10. Codex 对话（2026-11-24，011）
 
-- **复用**：默认在 `runs.jsonl` 里找同一仓库（规范化路径）、同一角色（都没有角色也算同一类）最近一条 `thread` 事件，接着那个对话；找不到就新开。`--new-thread` 新开，`--thread <ID>` 接着指定的对话，两个不能同时给。
+- **复用**：默认在 `runs.jsonl` 里找同一仓库（规范化路径）、同一角色（都没有角色也算同一类）的对话，按对话 ID 归并、每个对话只看最近一条 `thread` 事件；从最近的往前接着第一个**设置相同**（014）的；找不到就新开。最近一条是 `mode: "specified"` 的对话、准备那一轮没成功的对话、独立评审对话不参与默认复用。`--new-thread` 新开，`--thread <ID>` 接着指定的对话（不比较设置），两个不能同时给。
+- **设置**（2026-12-12，014）：模型、推理强度、档位、沙箱四项。这次要用的：按第 4 节的优先级取，某项为 null（跟随干活方）时换成干活方对这个仓库实际生效的配置，干活方也没配置的仍为 null；记进 `thread.settings` 的就是这个值。对话现在的：优先用干活方报告的对话当前设置，报告不了的项用 `thread.settings`，都没有算无法确认（不相同）。读不到干活方配置时不比较，接着最近的候选。细节和文案见 `docs/specs/014-thread-settings.md`。
+- **默认值**（014）：双方都没配置时，Codex 实际采用的默认值可能非空。用 `thread.defaults` 区分同一默认值与后续手动变更。当前配置无法读取且没有可靠快照时，`settings` 可为 null。
+- **独立评审**（017）：`--review` 只新开后台对话，要求 Codex 确认只读沙箱和 `approvalPolicy: never`，否则不发送任务。进度可含 `派活方：Antigravity` 和 `只读评审：` 行。
 - **执行方式**：默认交给 Codex 桌面版（`codex queue` 排队，必要时打开 `codex://threads/<ID>`），派发脚本从外部读这个对话跟进度；`--background` 或本机没装桌面版时后台执行（派发脚本自己运行 `codex app-server`）。细节见 `docs/specs/011-codex-threads.md`。
 - **锁**：只在后台执行时使用 `<home>/threads/<threadId>.lock`，内容 `{ "id": <任务 id>, "pid": <派发脚本进程>, "at": <毫秒> }`，独占创建，任务结束时删除；持有进程已经不在就视为失效，可以删掉重建。交给桌面版时由 Codex 自己的队列排队，不用这个锁。

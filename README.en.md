@@ -14,7 +14,7 @@
 
 ## What it is
 
-You talk things through with a model in Claude Code and make the decisions. Execution work that can be clearly specified gets dispatched to Codex CLI to run in the background. DispatchDock covers both sides of that:
+Choose one pairing for each project. Discuss the requirements in Claude Code or Antigravity, then let Codex handle implementation and verification.
 
 - **Dispatching**: two skills you install into the dispatching agent. They teach it how to hand off work, follow progress, read the report and review the result.
 - **Watching**: a desktop app that shows every dispatched task in one window: live progress, the report, which files changed. You can stop any task.
@@ -25,14 +25,14 @@ v0.1 supports:
 
 | | |
 |---|---|
-| Dispatchers | Claude Code (including the Code tab in Claude Desktop), Devin |
+| Dispatchers | Claude Code (including the Code tab in Claude Desktop), Antigravity (including `agy`), and existing Devin integrations |
 | Workers | Codex CLI |
 | OS | Windows 10 / 11, macOS (Apple Silicon) |
 
 ## The two skills
 
 - **`codex-dispatch`**: hands a piece of work (a spec file or a plain task description) to Codex, runs it in the background, follows progress, reads the report and reviews the result. It assigns no role by itself.
-- **`dual-role-workflow`**: a way of splitting the work. The model you are talking to acts as the *design lead*: direction, taste, decisions and review. Codex acts as the *engineering lead*: everything that can be clearly specified and objectively verified. The point is to spend the expensive tokens on judgment and hand the volume to Codex.
+- **`dual-role-workflow`**: a way of splitting the work. The model you are talking to acts as the *design lead*: direction, taste, decisions and review. Codex acts as the *engineering lead*: everything that can be clearly specified and objectively verified. It decides how to implement things and reviews technical plans. The point is to spend the expensive tokens on judgment and hand the volume to Codex.
 
 ## The app
 
@@ -44,7 +44,7 @@ v0.1 supports:
   Search by task title, record name or project path. Space-separated terms must all match and can be combined with project and status filters. Press Esc in the search field to clear it.
 - **Connections**: detects which dispatchers are installed, and installs or updates the skills in one click. It backs up first and can roll back. Skills you have modified yourself are never replaced unless you say so.
 - **Settings**: default model, reasoning effort, service tier and sandbox for dispatched work. Leave them unset to follow Codex's own config.
-- **Managed mode**: when on, DispatchDock starts the dispatched tasks itself. Closing the Claude Code or Devin session, or even closing DispatchDock, does not stop them.
+- **Managed mode**: when on, DispatchDock starts the dispatched tasks itself. Closing the Claude Code, Antigravity or Devin session, or even closing DispatchDock, does not stop them.
 
 ![Settings page with managed mode on](docs/images/settings-dark.png)
 
@@ -57,7 +57,7 @@ You need:
 
 ### Option 1: the app (recommended)
 
-1. Download the installer from [Releases](https://github.com/LBEILC/DispatchDock/releases): on Windows, run the `.exe`; on macOS, open the `.dmg` and drag DispatchDock into Applications.
+1. Download the installer from [Releases](https://github.com/wzqd/DispatchDock/releases): on Windows, run the `.exe`; on macOS, open the `.dmg` and drag DispatchDock into Applications.
 2. The Windows installer is not code-signed, so Windows may show "Windows protected your PC": click "More info", then "Run anyway". The macOS package is signed and notarized by Apple and opens normally. If a Release says it is unsigned, macOS blocks the first launch: go to System Settings → Privacy & Security and click "Open Anyway" at the bottom.
 3. On first launch a short setup detects your dispatchers and Codex, installs the skills and sets defaults. Every step can be skipped and changed later on the Connections and Settings pages.
 
@@ -68,7 +68,7 @@ You need:
    ```bash
    node installer/install.mjs
    ```
-   It detects Claude Code and Devin, installs the skills into their skill folders and offers to set defaults. Existing skills are backed up first.
+   It detects Claude Code, Antigravity and Devin, installs the skills into their skill folders and offers to set defaults. Existing skills are backed up first.
 3. To undo the last install or update:
    ```bash
    node installer/install.mjs --rollback
@@ -76,12 +76,17 @@ You need:
 
 ## Usage
 
-Open Claude Code in your project folder (a git repository), or start a session on that folder in the Code tab of the Claude desktop app, then just ask, for example:
+Open Claude Code or Antigravity in a Git repository and tell it what to hand off.
 
 - "Hand `docs/specs/012-inventory-drag.md` to Codex"
 - "Have codex add a remember-me option to the login page"
+- "Ask Codex for a read-only review of the draft and a concrete counterexample before implementation."
 
-The skills only work in Claude Code; the regular chat in the desktop app can't see them. Start a new session after installing; if typing `/` lists `codex-dispatch`, they are installed.
+**Claude Code + Codex** works from the terminal and the Code tab of Claude Desktop. Start a new session after installing or updating the skills.
+
+**Antigravity + Codex** uses the global skills folder `~/.gemini/config/skills`. Install or update both skills in Connections, or run `node installer/install.mjs --host antigravity`. On Windows, enable managed mode and keep DispatchDock open if terminal restrictions prevent Codex from starting directly. Start a new `agy` session and choose an available model such as Neon.
+
+DispatchDock reuses the latest thread with matching repository, role, model, reasoning effort, service tier and sandbox. The optional `persistent` effort may increase usage. Use `--review` for an independent read-only background review. DispatchDock includes the contents of explicitly selected Markdown and text files up to 48 KiB inside the repository in the review prompt.
 
 The model dispatches it in the background with `codex-dispatch` and tells you the record name and where to watch progress. When Codex is done, the model reads the report, checks the commit, runs the checks and tells you the result in plain words.
 

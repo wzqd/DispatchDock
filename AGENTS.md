@@ -5,7 +5,7 @@
 - **派发技能**（`skills/`）：`codex-dispatch`（派活、看进度、收汇报，不带角色）和 `dual-role-workflow`（设计负责人做决策和审美，Codex 做执行）。可以单独使用，不装软件也能用，此时用终端只读窗口看进度。
 - **监控软件**（`app/`，参照现有查看器的"任务"页，交互重新设计）：统一查看、停止任务，管理派发默认配置，给各派活方安装和更新技能。
 
-两部分只通过本机文件协议通信，见 `docs/protocol.md`。v0.1 只支持：派活方 Claude Code（含 Claude 桌面端的 Code 页）和 Devin，干活方 Codex CLI。
+两部分只通过本机文件协议通信，见 `docs/protocol.md`。v0.1 由 Claude Code（含 Claude 桌面端的 Code 页）或 Antigravity 派活，Codex CLI 负责工程，保留已有的 Devin 支持。同一项目同一时间只选一个派活方，不反向派发或串联第三方。
 
 技术栈：派发技能是零依赖的 Node.js 脚本（Node 24，不需要 `npm install`）；监控软件是 Electron + TypeScript，esbuild 构建，渲染层用原生 HTML/CSS + TypeScript，沿用现有查看器的设计令牌和组件库（本仓库的令牌在 `app/design/tokens.css`）。平台先做 Windows 10/11，但不写死只有 Windows 才有的东西（路径、盘符、进程控制要有一层可替换的实现）。
 
@@ -24,13 +24,13 @@
 - 只 `git add` 具体文件，不用 `git add -A` / `git add .`。提交时在命令末尾列出路径：`git commit -m "…" -- <文件1> <文件2>`，只提交这些文件，不带走别人已暂存的东西；新文件先 `git add` 再这样提交。
 - 提交信息用中文写一句话：工程提交加 `[工程]` 前缀，设计提交加 `[设计]` 前缀。
 - 只做任务说明范围内的事，不做无关改动。派发技能保持零依赖；监控软件新增依赖要在汇报里说明，并优先选发布超过 7 天的版本。
-- **开发和测试不碰用户正在用的东西**：不改 `~/.claude/skills/`、`%APPDATA%\devin\skills\`、`%APPDATA%\codex-dispatch\` 里的真实文件，也不停止真实的 Codex 进程。测试一律用隔离目录（环境变量 `CODEX_DISPATCH_HOME` 指向临时目录）和假的 agent 进程。只有任务说明明确要求、并写明怎么回退时，才动真实安装。
+- **开发和测试不碰用户正在用的东西**：不改 `~/.claude/skills/`、`~/.gemini/config/skills/`、`%APPDATA%\devin\skills\`、`%APPDATA%\codex-dispatch\` 里的真实文件，也不停止真实的 Codex 进程。测试一律用隔离目录（环境变量 `CODEX_DISPATCH_HOME` 指向临时目录）和假的 agent 进程。只有任务说明明确要求、并写明怎么回退时，才动真实安装。
 - 现有的查看器仅作只读参照，不修改（参照位置见内部文档 `docs/internal.md`；公开仓库里没有这个文件）。它目前也读 `%APPDATA%\codex-dispatch\runs.jsonl`，所以协议改动必须对它向后兼容（见 `docs/protocol.md`「兼容」）。
 - 准备开源：代码、测试样例、文档、截图里不出现本机隐私（用户名路径、真实 IP、账号、会话 ID）。测试样例用假路径和匿名化的事件。
 - **现有的查看器是用户自用、不公开的软件**。会公开的东西里（`skills/`、`app/`、`tests/`、代码注释、README、界面文案、截图）不出现该软件的专用名称和本机路径；需要提到时说"现有的查看器"或"其他读取方"。只有 `docs/` 下的内部文档可以提它作参照（公开前另行清理，见 `docs/requirements.md` 第 3 节）。
 - 调用外部程序时，参数用数组传，不拼 shell 命令字符串。
 - `node_modules/`、构建产物、`.codex-runs/`、日志都不进 git。
-- 远程仓库暂未建立；公开发布由用户决定。
+- 公开发布由用户决定。
 
 ## 文件归属
 

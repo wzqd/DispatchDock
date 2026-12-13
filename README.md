@@ -12,7 +12,7 @@
 
 ## 这是什么
 
-你在 Claude Code 里和模型讨论、做决定；能写清楚要求的执行工作，让它派给 Codex CLI 在后台去做。DispatchDock 管两件事：
+你在 Claude Code 或 Antigravity 里和模型讨论、做决定，把工程工作交给 Codex。每个项目同一时间只选一组搭档。
 
 - **派活**：两个技能，装进派活的 agent 里，告诉它怎么派活、怎么看进度、怎么收汇报和验收。
 - **看活**：一个桌面软件，所有派出去的任务在一个窗口里看：实时进展、汇报、改了哪些文件，可以随时停止。
@@ -23,14 +23,14 @@ v0.1 支持：
 
 | | |
 |---|---|
-| 派活方 | Claude Code（含 Claude 桌面端的 Code 页）、Devin |
+| 派活方 | Claude Code（含 Claude 桌面端的 Code 页）、Antigravity（含 `agy`），兼容 Devin |
 | 干活方 | Codex CLI |
 | 系统 | Windows 10 / 11、macOS（Apple Silicon） |
 
 ## 两个技能
 
 - **`codex-dispatch`**：把一项工作（任务说明文件，或者一段任务文字）派给 Codex，在后台运行，跟进进度，读汇报，审查结果。它本身不带角色。
-- **`dual-role-workflow`**：一种分工方式。对话里的模型当"设计负责人"，只做方向、审美、决定和验收；Codex 当"工程负责人"，做所有能写清楚要求、能客观验收的执行工作。目的是把贵的 token 花在判断上，把量大的执行交给 Codex。
+- **`dual-role-workflow`**：一种分工方式。对话里的模型当"设计负责人"，只做方向、审美、决定和验收；Codex 当"工程负责人"，做所有能写清楚要求、能客观验收的执行工作，工程上怎么实现由它定，也帮忙评审技术方案。目的是把贵的 token 花在判断上，把量大的执行交给 Codex。
 
 ## 监控软件
 
@@ -42,7 +42,7 @@ v0.1 支持：
   列表支持按任务标题、记录名和项目路径搜索；空格分隔的关键词同时匹配，可叠加项目和状态筛选。搜索框内按 Esc 清空关键词。
 - **连接**：检测本机装了哪些派活方，一键安装、更新技能；安装前自动备份，可以回退。你自己改过的技能默认不替换。
 - **设置**：派发默认的模型、推理强度、档位、沙箱；不设就跟随 Codex 自己的配置。
-- **托管**：打开后，派出去的任务由 DispatchDock 启动。关掉 Claude Code 或 Devin 的会话，甚至关掉 DispatchDock 本身，任务都会照常跑完。
+- **托管**：打开后，派出去的任务由 DispatchDock 启动。关掉 Claude Code、Antigravity 或 Devin 的会话，甚至关掉 DispatchDock 本身，任务都会照常跑完。
 
 ![设置页，托管开关打开](docs/images/settings-dark.png)
 
@@ -55,7 +55,7 @@ v0.1 支持：
 
 ### 方式一：装软件（推荐）
 
-1. 在 [Releases](https://github.com/LBEILC/DispatchDock/releases) 下载安装包：Windows 用 `.exe`，运行；macOS 用 `.dmg`，打开后把 DispatchDock 拖进"应用程序"。
+1. 在 [Releases](https://github.com/wzqd/DispatchDock/releases) 下载安装包：Windows 用 `.exe`，运行；macOS 用 `.dmg`，打开后把 DispatchDock 拖进"应用程序"。
 2. Windows 安装包没有代码签名，可能会弹出"Windows 已保护你的电脑"：点"更多信息"，再点"仍要运行"。macOS 包经过 Apple 签名和公证，可以直接打开；Release 说明里写了"未签名"的版本，第一次打开会被拦下，到"系统设置 → 隐私与安全性"底部点"仍要打开"。
 3. 第一次打开时有一个引导：检测本机的派活方和 Codex，安装技能，设置默认值。每一步都能跳过，以后在"连接"和"设置"页里改。
 
@@ -66,7 +66,7 @@ v0.1 支持：
    ```bash
    node installer/install.mjs
    ```
-   它会检测 Claude Code 和 Devin，把技能装到各自的技能目录，问你要不要设置默认值。已有的技能会先备份。
+   它会检测 Claude Code、Antigravity 和 Devin，把技能装到各自的技能目录，问你要不要设置默认值。已有的技能会先备份。
 3. 以后要撤销上一次安装或更新：
    ```bash
    node installer/install.mjs --rollback
@@ -74,12 +74,17 @@ v0.1 支持：
 
 ## 怎么用
 
-在项目目录（git 仓库）里打开 Claude Code，或者在 Claude 桌面端的 Code 页选这个目录开会话，然后直接说，例如：
+在项目的 Git 仓库里打开 Claude Code 或 Antigravity，直接说你要交给 Codex 的工作。
 
 - "把 `docs/specs/012-背包拖拽.md` 交给 Codex 做"
 - "用 codex 跑一下：给登录页加上记住我"
+- "让 Codex 只读评审这份草案，指出一个会导致验收失败的反例，先不改代码"
 
-技能只在 Claude Code 里生效，桌面端的普通对话页用不到。装好后要新开一个会话；输入 `/`，列表里能看到 `codex-dispatch` 就说明装好了。
+**Claude Code + Codex** 可以在终端或 Claude 桌面端的 Code 页使用。安装或更新技能后新开会话。
+
+**Antigravity + Codex** 在「连接」页给 Antigravity 安装或更新两个技能，也可以运行 `node installer/install.mjs --host antigravity`。它使用全局目录 `~/.gemini/config/skills`。在 Windows 上推荐在「设置」里开启托管并保持 DispatchDock 运行，受限终端可能无法直接启动 Codex。新开 `agy` 会话，选择 Neon 等可用模型派活。
+
+普通任务自动接着同一仓库、角色、模型、推理强度、服务档位和沙箱都匹配的最近对话。设置页可选 `persistent`，用量可能增加。用 `--review` 会另开一个只读后台对话，工程实现和复核可以分开派。仓库内明确指定的 48 KiB 以内 Markdown 或文本评审文件会随请求发送给 Codex。
 
 模型会用 `codex-dispatch` 在后台派发，告诉你记录名和去哪里看进度。Codex 做完后，它读汇报、看提交、跑验证，再用白话告诉你结果。
 
