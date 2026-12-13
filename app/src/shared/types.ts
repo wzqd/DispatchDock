@@ -16,6 +16,7 @@ export interface Task {
     effort: string | null;
     tier: string | null;
     sandbox?: string;
+    review?: boolean;
     agent?: string;
     agentVersion?: string;
     dispatcher?: {

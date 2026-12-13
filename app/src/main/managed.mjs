@@ -29,7 +29,7 @@ export async function createManaged(root, env = process.env, onError = console.e
     if (!common.validRequest(r) || basename(file) !== r.id + '.request.json') return '请求文件无效';
     try {
       if (!statSync(common.existingPaths(r.repo, r.name).progress).isFile()) return '请求文件无效';
-      const details = options.taskDetails(r.repo, { task: r.args.task, extra: r.args.extra, opts: { name: r.name, role: r.args.role } });
+      const details = options.taskDetails(r.repo, { task: r.args.task, extra: r.args.extra, opts: { name: r.name, role: r.args.role, review: r.args.review } });
       if (details.spec !== r.args.spec) return '请求文件无效';
     } catch { return '请求文件无效'; }
     let owned = false;

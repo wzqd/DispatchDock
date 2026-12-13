@@ -48,6 +48,10 @@ export async function capturePreferences(h: Harness) {
     nativeTheme.themeSource='dark';
     await click('[data-page=connect]');await wait('!!document.querySelector("[data-host-card]") && !document.querySelector("[data-pref=detect]").disabled');
     await save('connect-normal-dark');nativeTheme.themeSource='light';await save('connect-normal-light');nativeTheme.themeSource='dark';
+    await check('连接页展示 Antigravity 已安装技能', '!!document.querySelector("[data-host=antigravity][data-operation=reinstall]")');
+    await evaluate('document.querySelector("[data-host-card=antigravity]").scrollIntoView({block:"center"})');
+    await save('connect-antigravity');
+    await evaluate('document.querySelector("[data-host-card=claude-code]").scrollIntoView({block:"center"})');
     await check('连接页通过假 Codex 检测版本和登录状态','document.querySelector(".doc-in").textContent.includes("codex-cli 0.156.1") && document.querySelector(".doc-in").textContent.includes("已登录")');
     await writeFile(marker,JSON.stringify({...JSON.parse(originalMarker),version:'0.0.1'}));
     await writeFile(agent,JSON.stringify({version:'codex-cli 0.157.0',loggedIn:true}));
@@ -89,13 +93,13 @@ export async function capturePreferences(h: Harness) {
     await wait('document.querySelector("[data-setting=model]")?.textContent.includes("gpt-x-large")');
     assert.equal(JSON.parse(await readFile(config,'utf8')).agents.codex.model,'gpt-x-large');
     await check('自定义模型隐藏跟随配置说明','!document.querySelector("[data-setting=model]").closest(".set-r").textContent.includes("括号里")');
-    for (const effort of ['max','ultra']) {
+    for (const effort of ['max','ultra','persistent']) {
         await click('[data-setting=effort]');
         await evaluate(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.trim()===${JSON.stringify(effort)}).click()`);
         await wait(`document.querySelector('[data-setting=effort]').textContent.includes(${JSON.stringify(effort)})`);
         assert.equal(JSON.parse(await readFile(config,'utf8')).agents.codex.effort,effort);
     }
-    await save('settings-effort-ultra');
+    await save('settings-effort-persistent');
     await click('[data-setting=tier]');await click('.ctx button:nth-child(2)');
     await check('环境变量覆盖在对应行说明','document.querySelector("[data-setting=tier]").closest(".set-r").textContent.includes("环境变量 CODEX_TIER 正在覆盖这一项（priority）")');
     await save('settings-configured-dark');nativeTheme.themeSource='light';await save('settings-configured-light');nativeTheme.themeSource='dark';

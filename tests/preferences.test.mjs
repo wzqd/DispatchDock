@@ -23,7 +23,7 @@ test('配置即时写入、保留未知字段、显示环境覆盖和 Codex 当�
   const result=await service.run('save',{key:'model',value:'custom-model'});
   assert.equal(result.values.model,'custom-model');assert.equal(result.current.model,'gpt-x');assert.deepEqual(result.overrides.tier,{name:'CODEX_TIER',value:'priority'});
   const disk=JSON.parse(await readFile(path.join(home,'config.json'),'utf8'));
-  for (const effort of ['max','ultra']) {
+  for (const effort of ['max','ultra','persistent']) {
     await service.run('save',{key:'effort',value:effort});
     assert.equal(JSON.parse(await readFile(path.join(home,'config.json'),'utf8')).agents.codex.effort,effort);
   }

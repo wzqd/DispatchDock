@@ -25,7 +25,9 @@
 回调如下。
 
 - `spawned(pid, primary = true)` 跟踪子进程，返回的函数在子进程退出时调用。仅主执行者或观察者的 PID 公布到清单，短暂试探写入权的进程传 `false`。
-- `thread({threadId, mode, runner})` 写 v1 对话事件。执行位置变化时再写一次。
+- `thread({threadId, mode, runner, settings, defaults, ready})` 追加 v1 对话事件。新桌面对话准备前写 `ready: false`，成功后再写一条省略 `ready` 的事件。执行位置变化时再写一次。
+- `config/read` 带 `cwd` 取合并配置，`thread/read` 优先取当前值。Codex CLI 0.177.4 实测后者返回模型、推理强度，档位与沙箱用派发时的快照。自动补出的默认值存入 `defaults`，不回写用户配置。配置读取失败时提示并沿用最近候选。
+- `opts.review` 只能在新开的后台对话执行。检查 `thread/start` 确认只读且不允许提权，拒绝权限不匹配的请求。评审不加入普通复用候选。
 - `announce(text)` 写进度。直接派发时也打印到标准输出。
 - `write(execEvent)` 写带 `_at` 的兼容日志，然后通过 `mapLine` 生成统一事件。后台使用通知，桌面使用该轮的条目快照。最后一条 `say` 是汇报。准备轮只检查结果。
 

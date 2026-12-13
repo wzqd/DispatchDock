@@ -59,6 +59,11 @@ export async function capture(win: BrowserWindow, registry: Registry, out: strin
     const harness = {evaluate,wait,check,click,save};
     await captureWizard(harness);
     await wait('!!document.querySelector("[data-task=t1]")');
+    await click('[data-task=t4]');
+    await wait('document.querySelector(".dh")?.textContent.includes("Antigravity")');
+    await check('任务列表和详情区分 Antigravity 只读评审', 'document.querySelector("[data-task=t4]").textContent.includes("Antigravity") && document.querySelector(".dh").textContent.includes("只读评审")');
+    await save('antigravity-review');
+    await click('[data-task=t1]');
     const searchTitle = registry.tasks.find(task => task.id === 't3')!.title;
     await evaluate(`(() => { const input=document.querySelector('[data-task-search]'); input.value=${JSON.stringify(searchTitle)}; input.dispatchEvent(new Event('input',{bubbles:true})); input.focus(); input.setSelectionRange(1,2); })()`);
     await check('任务搜索通过真实快照筛选', 'document.querySelectorAll(".trow").length===1 && document.querySelector(".trow").dataset.task==="t3"');

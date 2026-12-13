@@ -78,14 +78,14 @@ test('技能 ZIP 解压后无需依赖即可 --yes 安装并 --status 确认两�
   assert.ok(names.every(name => /^(skills\/|installer\/|package.json$|LICENSE$|THIRD_PARTY_NOTICES.md$|README(?:.en)?.md$)/.test(name)));
   const env = { ...process.env, CODEX_DISPATCH_HOME: path.join(s.base, 'dispatch'), USERPROFILE: path.join(s.base, 'user'), HOME: path.join(s.base, 'user'),
     APPDATA: path.join(s.base, 'appdata'), CLAUDE_CONFIG_DIR: path.join(s.base, 'claude'), CODEX_HOME: path.join(s.base, 'codex'), XDG_CONFIG_HOME: path.join(s.base, 'xdg') };
-  for (const dir of [env.CLAUDE_CONFIG_DIR, path.join(env.APPDATA, 'devin'), path.join(env.HOME, '.config', 'devin')]) mkdirSync(dir, { recursive: true });
+  for (const dir of [env.CLAUDE_CONFIG_DIR, path.join(env.APPDATA, 'devin'), path.join(env.HOME, '.config', 'devin'), path.join(env.HOME, '.gemini', 'config')]) mkdirSync(dir, { recursive: true });
   const run = args => { const r = spawnSync(process.execPath, ['installer/install.mjs', ...args], { cwd: unpacked, env, encoding: 'utf8', shell: false, windowsHide: true, timeout: 20000 }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
   run(['--yes']); const status = run(['--status']);
   // 版本号取 package.json，升版本时不用改测试
   const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
   const installed = name => status.split('\n').filter(line => line.trim().split(/\s+/).join(' ') === `${name} ${version}`).length;
-  assert.equal(installed('codex-dispatch'), 2);
-  assert.equal(installed('dual-role-workflow'), 2);
+  assert.equal(installed('codex-dispatch'), 3);
+  assert.equal(installed('dual-role-workflow'), 3);
   assert.equal(existsSync(path.join(unpacked, 'node_modules')), false);
 });
 test('ZIP 支持中文名称、空文件并可重复生成', t => {

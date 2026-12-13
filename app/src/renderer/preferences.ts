@@ -4,7 +4,8 @@ import type { Connections, Settings } from '../shared/types';
 import { icon, menu, confirmAction } from './ui';
 import brand from '../../design/icons/mark.svg';
 
-const hostName = (host: string) => host === 'claude-code' ? 'Claude Code' : 'Devin';
+const hostOrder = ['claude-code','antigravity','devin'];
+const hostName = (host: string) => host === 'claude-code' ? 'Claude Code' : host === 'antigravity' ? 'Antigravity' : 'Devin';
 const mark = (state: string) => `<span class="mk ${state}">${icon(({ok:'checkbox-circle-line',warn:'error-warning-line',fail:'close-circle-line',info:'information-line',skip:'indeterminate-circle-line',run:'loader-4-line'} as Record<string,string>)[state])}</span>`;
 const hint = (text: string) => `<div class="hint">${mark('info')}<span>${esc(text)}</span></div>`;
 const banner = (text: string) => text ? `<div class="banner fail" role="alert">${mark('fail')}<span>${esc(text)}</span></div>` : '';
@@ -60,7 +61,7 @@ export class PreferencesView {
     private connectPage() {
         const data = this.connections;
         if (!data) return hint(p.detecting);
-        const hosts = data.hosts.map(h => {
+        const hosts = data.hosts.toSorted((a,b) => hostOrder.indexOf(a.host) - hostOrder.indexOf(b.host)).map(h => {
             const custom = h.skills.some(s=>s.state==='custom');
             const skills = h.skills.map(s => kv(s.skill, s.state === 'custom' ? p.custom : s.version || p.missing, s.state === 'custom' ? 'warn' : s.state==='missing' ? 'skip' : s.state==='update' ? 'info':s.state==='newer'?'skip':'ok', s.state==='missing' ? '' : `<span class="tag ${s.state==='custom'?'warn':s.state==='update'?'info':s.state==='newer'?'':'ok'}">${esc(s.state==='custom'?p.protected:s.state==='update'?p.update(data.availableVersion):s.state==='newer'?p.newer:p.latest)}</span>`)).join('');
             const order=['rollback','install','reinstall','replace','update'];
@@ -100,7 +101,7 @@ export class PreferencesView {
     private wizardPage() {
         const steps=p.steps.map((label,i)=>`<span class="${this.step===i+1?'on':this.step>i+1?'done':''}"><b>${this.step>i+1?icon('check-line'):i+1}</b>${label}</span>`).join('<span class="ln"></span>');
         let body='';
-        if(this.step===1) body=`<h1>${p.welcome}</h1><p>${p.welcomeHelp}</p><div class="card"><div class="card-b">${['claude-code','devin'].map(host=>{const h=this.connections?.hosts.find(h=>h.host===host);return kv(hostName(host),this.detecting?p.detecting:h?.detected?h.root:p.missingHost,this.detecting?'run':h?.detected?'ok':'skip');}).join('')}${kv('Codex CLI',this.detecting?p.detecting:this.connections?.codex.version||p.codexMissing,this.detecting?'run':this.connections?.codex.installed?'ok':'fail')}</div></div>`;
+        if(this.step===1) body=`<h1>${p.welcome}</h1><p>${p.welcomeHelp}</p><div class="card"><div class="card-b">${hostOrder.map(host=>{const h=this.connections?.hosts.find(h=>h.host===host);return kv(hostName(host),this.detecting?p.detecting:h?.detected?h.root:p.missingHost,this.detecting?'run':h?.detected?'ok':'skip');}).join('')}${kv('Codex CLI',this.detecting?p.detecting:this.connections?.codex.version||p.codexMissing,this.detecting?'run':this.connections?.codex.installed?'ok':'fail')}</div></div>`;
         if(this.step===2) body=`<h1>${p.installSkills}</h1><p>${p.installHelp}</p>${this.connections?.hosts.filter(h=>h.detected).flatMap(h=>h.skills.map(s=>{const key=h.host+'/'+s.skill,on=this.selected.has(key);return `<button class="choice" role="checkbox" aria-checked="${on}" data-choice="${key}" ${this.busy||s.state==='newer'?'disabled':''}><span class="cb ${on?'on':''}">${on?icon('check-line'):''}</span><span class="ct">${hostName(h.host)} · ${s.skill}<span>${s.state==='custom'?p.customChoice:p.skillHelp[s.skill]}</span></span>${s.state==='latest'||s.state==='custom'||s.state==='newer'?`<span class="tag ${s.state==='custom'?'warn':''}">${esc(s.state==='latest'?p.wizardLatest:s.state==='custom'?p.wizardCustom:p.newer)}</span>`:''}</button>`;})).join('')||''}${this.busy?`<div class="hint" role="status">${mark('run')}<span>${p.installing} <span class="mono">${this.installProgress.done}/${this.installProgress.total}</span></span></div>`:''}`;
         if(this.step===3) body=`<h1>${p.defaults}</h1><p>${p.wizardDefaults}</p>${this.settings.reason?banner(p.configError(this.settings.reason)):''}${this.defaults(false)}${this.managedToggle(true)}`;
         return `<div class="wiz"><div class="wiz-steps">${steps}</div><div class="wiz-body scroll">${banner(this.error)}${body}</div><div class="wiz-f">${this.step>1?this.button(p.previous,'previous','quiet'):''}<span class="sp"></span>${this.button(p.skip,'skip','quiet')}${this.button(this.step===3?p.finish:this.step===2?p.installNext:p.next,'next','primary',this.detecting||this.step===3&&this.settings.reason?'disabled':'')}</div></div>`;
@@ -116,7 +117,7 @@ export class PreferencesView {
         const d=b.dataset;
         if(d.setting) {
             const key=d.setting;
-            menu(b,[{label:p.follow(this.settings.current[key]),run:()=>{void this.save(key,null);}},...(key==='model'?[{label:p.customModel,run:()=>this.modelInput(b)}]:(key==='effort'?['minimal','low','medium','high','xhigh','max','ultra']:['default','priority','flex']).map(value=>({label:value,run:()=>{void this.save(key,value);}})))],true); return;
+            menu(b,[{label:p.follow(this.settings.current[key]),run:()=>{void this.save(key,null);}},...(key==='model'?[{label:p.customModel,run:()=>this.modelInput(b)}]:(key==='effort'?['minimal','low','medium','high','xhigh','max','ultra','persistent']:['default','priority','flex']).map(value=>({label:value,run:()=>{void this.save(key,value);}})))],true); return;
         }
         if(d.segment) { await this.save(d.segment,d.value!,d.segment==='theme'); return; }
         if(d.choice) { this.selected.has(d.choice)?this.selected.delete(d.choice):this.selected.add(d.choice); this.render(); return; }

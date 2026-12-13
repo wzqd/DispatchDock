@@ -414,3 +414,85 @@ for (const signal of ['SIGINT','SIGTERM','SIGBREAK','SIGHUP']) test(`信号 ${si
   assert.deepEqual(rows(f.home).map(r => r.event), ['start','spawned','thread','interrupted']);
   assert.equal(rows(f.home).at(-1).signal, signal);
 });
+
+test('016 受限终端无法查进程仍可等待托管回执，失效进程不接手',async t=>{
+  const {acceptsManaged}=await import('../skills/codex-dispatch/lib/managed.mjs');
+  const f=await fixture(t);
+  for(const code of ['EPERM','EACCES','ESRCH']) {
+    const mock=t.mock.method(process,'kill',()=>{throw Object.assign(Error(),{code});});
+    try { assert.equal(acceptsManaged(f.home,true),code!=='ESRCH'); }
+    finally { mock.mock.restore(); }
+  }
+});
+
+test('015–017 Antigravity 托管评审不放宽权限，普通任务按设置复用',async t=>{
+  const f=await fixture(t,{duration:5});
+  const host='antigravity';
+  executePlan(createPlan({env:f.env,host,skill:'codex-dispatch'}),{env:f.env});
+  const script=path.join(f.base,'.gemini','config','skills','codex-dispatch','codex-task.mjs');
+  const launch=(name,flags=[])=>f.launch(script,[name,'--name',name,...flags],{CLAUDECODE:'',ANTIGRAVITY_AGENT:'1',ANTIGRAVITY_CONVERSATION_ID:'example'});
+  const waiter=launch('评审',['--review']);
+  const request=json(await requestFrom(f));
+  assert.deepEqual(request.dispatcher,{host,session:'example'});
+  assert.equal(request.args.review,true);
+  assert.ok(validRequest(request));
+  assert.equal(validRequest({...request,settings:{...request.settings,sandbox:'workspace-write'}}),false);
+  for (const fields of [{background:false},{newThread:false},{thread:'example'},{review:'true'}])
+    assert.equal(validRequest({...request,args:{...request.args,...fields}}),false);
+  const {errors}=await f.service();
+  assert.equal((await waiter.done).code,0);
+  const start=rows(f.home).find(r=>r.event==='start');
+  assert.equal(start.review,true);assert.equal(start.managed,true);
+  assert.equal(start.sandbox,'read-only');assert.equal(start.dispatcher.host,host);
+  const dispatch=async(name,flags=[])=>{
+    const result=await launch(name,flags).done;
+    assert.equal(result.code,0,result.stderr);
+    return rows(f.home).findLast(r=>r.event==='thread');
+  };
+  const first=await dispatch('实现');
+  assert.equal(first.mode,'new');
+  assert.equal((await dispatch('复用')).threadId,first.threadId);
+  assert.equal((await dispatch('更改强度',['--effort','persistent'])).mode,'new');
+  assert.equal((await dispatch('恢复')).threadId,first.threadId);
+  assert.deepEqual(errors,[]);
+});
+
+test('014 托管执行比对合并配置、当前设置和历史，配置读取失败也保留提示',async t=>{
+  const f=await fixture(t);
+  const {errors}=await f.service();
+  const configure=value=>fs.writeFileSync(path.join(f.base,'agent.json'),JSON.stringify(value));
+  const dispatch=async(name,...args)=>{
+    const result=await f.launch(f.script,[name,'--name',name,...args]).done;
+    assert.equal(result.code,0,result.stderr);
+    const all=rows(f.home), start=all.find(r=>r.event==='start'&&r.name===name);
+    assert.equal(start.managed,true);
+    const thread=all.findLast(r=>r.event==='thread' && r.id===start.id);
+    return {...thread,progress:fs.readFileSync(start.progress,'utf8')};
+  };
+  const settings={model:'first'};
+  configure({settings});
+  const first=await dispatch('初次');
+  for(const name of ['二次','三次']) assert.equal((await dispatch(name)).threadId,first.threadId);
+  settings.model='second';settings.model_reasoning_effort='high';configure({settings});
+  const next=await dispatch('换模型');
+  assert.match(next.progress,/模型 first → second/);
+  for(const name of ['高强度乙','高强度丙']) assert.equal((await dispatch(name)).threadId,next.threadId);
+  const config=json(f.configFile);
+  config.agents.codex.effort='max';fs.writeFileSync(f.configFile,JSON.stringify(config));
+  assert.match((await dispatch('改配置')).progress,/推理强度 high → max/);
+  const ro=await dispatch('读','--sandbox','read-only');
+  const normal=await dispatch('恢复写入');
+  assert.notEqual(ro.threadId,normal.threadId);
+  assert.equal(normal.mode,'resume');
+  configure({settings,live:{model:'manual'}});
+  const changed=await dispatch('手动改模型');
+  assert.match(changed.progress,/模型 manual → second/);
+  configure({configFail:true});
+  const fallback=await dispatch('配置不可用');
+  assert.match(fallback.progress,/读不到 Codex 当前的配置/);
+  assert.equal(fallback.threadId,changed.threadId);
+  await dispatch('指定','--thread',changed.threadId);
+  configure({settings});
+  assert.equal((await dispatch('跳过指定')).threadId,normal.threadId);
+  assert.deepEqual(errors,[]);
+});

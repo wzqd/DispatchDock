@@ -63,7 +63,7 @@ export async function connect({ launcher, root, env, spawned, onError = () => {}
     await closed;
   }
   try {
-    await call('initialize', { clientInfo: { name: 'dispatchdock', title: 'DispatchDock', version: '0.1.12' }, capabilities: { experimentalApi: true } });
+    await call('initialize', { clientInfo: { name: 'dispatchdock', title: 'DispatchDock', version: '0.1.13' }, capabilities: { experimentalApi: true } });
     send({ method: 'initialized' });
     return { call, close, listeners, failed };
   } catch (error) { await close(); throw error; }

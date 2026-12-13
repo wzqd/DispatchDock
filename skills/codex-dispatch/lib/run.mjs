@@ -34,7 +34,7 @@ export async function run({ adapter, scriptPath, args = process.argv.slice(2), e
   const request = requestFile ? JSON.parse(readFileSync(requestFile, 'utf8')) : null;
   if (request && !validRequest(request)) throw Error('请求文件无效');
   if (request) root = request.repo;
-  const parsed = request ? { task: request.args.task, extra: request.args.extra, opts: { name: request.name, thread: request.args.thread, newThread: request.args.newThread, background: request.args.background, ...(request.args.role ? { role: request.args.role } : {}) } } : parseArgs(args);
+  const parsed = request ? { task: request.args.task, extra: request.args.extra, opts: { name: request.name, thread: request.args.thread, newThread: request.args.newThread, background: request.args.background, review: request.args.review, ...(request.args.role ? { role: request.args.role } : {}) } } : parseArgs(args);
   const details = taskDetails(root, parsed);
   const dryRun = !request && !!env.CODEX_DRY_RUN;
   const started = Date.now();
@@ -71,7 +71,7 @@ export async function run({ adapter, scriptPath, args = process.argv.slice(2), e
     const app = viewerApp(home);
     const announce = text => { if (text === managedMessage(app)) console.log(text); else { progress(text); if (!interactive) console.log(text); } };
     const result = await handoff(home, { v: 1, id, app, at: started, script: scriptPath, node: process.execPath, repo: root, name: paths.name,
-      args: { task: parsed.task, extra: parsed.extra, role: parsed.opts.role ?? null, spec: details.spec, thread: parsed.opts.thread ?? null, newThread: !!parsed.opts.newThread, background: !!parsed.opts.background, overrides },
+      args: { task: parsed.task, extra: parsed.extra, role: parsed.opts.role ?? null, spec: details.spec, thread: parsed.opts.thread ?? null, newThread: !!parsed.opts.newThread, background: !!parsed.opts.background, ...(parsed.opts.review && { review: true }), overrides },
       settings: Object.fromEntries(['model','effort','tier','sandbox','path'].map(key => [key, settings[key]])), dispatcher: source, env: managedEnvironment(env) }, announce,
       { startTimeout: Number(env.CODEX_DISPATCH_TEST_START_TIMEOUT_MS) > 0 ? Number(env.CODEX_DISPATCH_TEST_START_TIMEOUT_MS) : 15000 });
     if ('exit' in result) {
@@ -86,8 +86,10 @@ export async function run({ adapter, scriptPath, args = process.argv.slice(2), e
     title: details.title, role: details.role?.name ?? null, pid: process.pid, started,
     progress: paths.progress, report: paths.report, raw: paths.raw, model: settings.model, effort: settings.effort, tier: settings.tier,
     agent: adapter.id, agentVersion: detection.version, sandbox: settings.sandbox, events: paths.events,
-    dispatcher: source, ...(request ? { managed: true } : {}),
+    dispatcher: source, ...(parsed.opts.review && { review: true }), ...(request ? { managed: true } : {}),
   });
+  if (source.host === 'antigravity') progress('派活方：Antigravity');
+  if (parsed.opts.review) progress('只读评审：独立对话，禁止写入和提权');
   let seq = 0, lastSay = null;
   const errors = [];
   const emit = (event, at = Date.now()) => {

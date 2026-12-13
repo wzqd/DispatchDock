@@ -6,14 +6,14 @@ import { connect, pages } from './app-server.mjs';
 import { validThreadId } from '../lib/paths.mjs';
 import { desktop } from './desktop.mjs';
 import { turnOutput } from './codex-events.mjs';
-import { latestThread, lockThread, overlappingDispatch } from '../lib/threads.mjs';
+import { initialDefaults, selectThread } from './thread-settings.mjs';
+import { lockThread, overlappingDispatch } from '../lib/threads.mjs';
 
 const execute = promisify(execFile);
 const preparation = '这是 DispatchDock 的派发对话，之后的任务会排进这里。这一轮只回复：已就绪';
 const waiting = '执行：已排进对话队列，等前面的任务结束';
 const locations = { desktop: '执行：交给 Codex 桌面版，进展在桌面版里实时显示', background: '执行：在后台运行，桌面版里不实时显示' };
 const activeWriter = error => /active writer/i.test(error.message);
-const missing = error => /(?:not found|no rollout found|does not exist|archived|no session found)/i.test(error.message);
 
 function threadSettings({ model, effort, tier, sandbox }) {
   return { ...(model != null && { model }), ...(effort != null && { config: { model_reasoning_effort: effort } }),
@@ -168,50 +168,39 @@ export async function executeCodex(context, { platform = desktop, poll = 1000, t
   }
   const launcher = detection.launcher;
   const openServer = (primary = true) => connect({ root, env, launcher, spawned: pid => spawned(pid, primary), onError: message => write({ type: 'error', message }) });
-  let threadId = opts.thread ?? (!opts.newThread && latestThread(join(home, 'runs.jsonl'), root, role));
-  let mode = opts.thread ? 'specified' : threadId ? 'resume' : 'new';
+  let threadId, mode, selection;
   let runner = !opts.background && await platform.installed(env) ? 'desktop' : 'background';
-  let replaced, release, server, published = false;
-  function publish() {
-    thread({ threadId, mode, runner });
+  let release, server, published = false;
+  function publish(ready = true) {
+    thread({ threadId, mode, runner, settings: selection.settings, defaults: selection.defaults, ...(!ready && { ready }) });
     if (published) return;
     published = true;
     write({ type: 'thread.started', thread_id: threadId });
-    announce(replaced ? `对话：上次的对话 ${replaced} 已不存在，已新开 ${threadId}` :
-      `对话：${{ new: '新开', specified: '接着指定的对话', resume: '接着上次的对话' }[mode]} ${threadId}`);
+    const label = selection.notice ?? { new: '新开', specified: '接着指定的对话', resume: '接着上次的对话' }[mode];
+    announce(`对话：${label} ${threadId}`);
     announce(locations[runner]);
   }
   try {
     server = await openServer();
-    if (threadId) {
-      let exists = validThreadId(threadId);
-      if (exists) {
-        try {
-          await server.call('thread/read', { threadId });
-          if (mode === 'resume') {
-            const archived = await server.call('thread/list', { archived: true, includedThreadIds: [threadId], limit: 1,
-              sourceKinds: ['cli','vscode','exec','appServer','subAgent','subAgentReview','subAgentCompact','subAgentThreadSpawn','subAgentOther','unknown'] });
-            exists = !archived.data.some(t => t.id === threadId);
-          }
-        } catch (e) { if (!missing(e)) throw e; exists = false; }
-      }
-      if (!exists) {
-        if (mode === 'specified') throw Error(`找不到指定的对话 ${threadId}`);
-        replaced = threadId; threadId = null; mode = 'new';
-      }
-    }
+    selection = await selectThread(server, context);
+    ({ threadId, mode } = selection);
     if (!threadId) {
       const result = await server.call('thread/start', {
-        cwd: root, ...threadSettings(settings), approvalPolicy: 'on-request', approvalsReviewer: 'auto_review',
+        cwd: root, ...threadSettings(settings), ...(opts.review ? { approvalPolicy: 'never' } :
+          { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' }),
       });
+      if (opts.review && (result.approvalPolicy !== 'never' || result.sandbox?.type !== 'readOnly'))
+        throw Error('Codex 没有确认只读权限，已取消评审');
       threadId = result.thread.id;
+      selection.defaults = initialDefaults(selection.settings, result);
       if (!validThreadId(threadId)) throw Error('Codex 对话 ID 无效');
       if (runner === 'background') release = await lockThread(home, threadId, id);
       await server.call('thread/name/set', { threadId, name: `派发：${basename(root)}${role ? `（${role}）` : ''}` });
-      publish();
+      publish(runner !== 'desktop');
       if (runner === 'desktop') {
         const prepared = await ownedTurn(server, threadId, preparation, () => {});
         if (prepared.status !== 'completed') throw Error(prepared.error?.message ?? 'Codex 对话准备失败');
+        publish();
         await server.close(); server = await openServer();
       }
     } else {

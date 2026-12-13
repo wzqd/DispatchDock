@@ -6,7 +6,7 @@ import { homeDirectory, userDirectory } from '../../skills/codex-dispatch/lib/co
 import { composeSkill } from './compose.mjs';
 
 export const skills = ['codex-dispatch', 'dual-role-workflow'];
-export const hosts = ['claude-code', 'devin'];
+export const hosts = ['claude-code', 'devin', 'antigravity'];
 export const project = fileURLToPath(new URL('../../', import.meta.url));
 export const version = JSON.parse(fs.readFileSync(join(project, 'package.json'), 'utf8')).version;
 const marker = '.dispatchdock.json';
@@ -15,14 +15,16 @@ const exists = file => { try { fs.lstatSync(file); return true; } catch (e) { if
 const directory = file => !!file && exists(file) && fs.statSync(file).isDirectory();
 const json = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-export function detectHosts({ env = process.env, platform = process.platform, claudeDir, devinDir } = {}) {
+export function detectHosts({ env = process.env, platform = process.platform, claudeDir, devinDir, antigravityDir } = {}) {
   const user = userDirectory(env, platform);
   const claude = env.CLAUDE_CONFIG_DIR || join(user, '.claude');
+  const antigravity = join(user, '.gemini', 'config');
   // 官方技能文档指定 Unix 的全局位置为 ~/.config/devin/skills。
   const devin = platform === 'win32' ? (env.APPDATA && join(env.APPDATA, 'devin')) : join(user, '.config', 'devin');
   return [
     { host: 'claude-code', root: resolve(claudeDir || join(claude, 'skills')), detected: directory(claudeDir || claude), supported: true },
     { host: 'devin', root: devinDir ? resolve(devinDir) : devin ? resolve(devin, 'skills') : null, detected: directory(devinDir || devin), supported: !!(devinDir || devin) },
+    { host: 'antigravity', root: resolve(antigravityDir || join(antigravity, 'skills')), detected: directory(antigravityDir || antigravity), supported: true },
   ];
 }
 
@@ -159,7 +161,7 @@ export function createPlan(options = {}) {
     const sourceRoot = options.sourceRoot || join(project, 'skills');
     const files = readTree(join(sourceRoot, item.skill));
     const overlay = join(sourceRoot, '_hosts', item.host, `${item.skill}.md`);
-    files.set('SKILL.md', { data: Buffer.from(composeSkill(files.get('SKILL.md').data.toString('utf8'), item.host === 'claude-code' || !exists(overlay) ? '' : fs.readFileSync(overlay, 'utf8'))) });
+    files.set('SKILL.md', { data: Buffer.from(composeSkill(files.get('SKILL.md').data.toString('utf8'), item.host === 'claude-code' || !exists(overlay) ? '' : fs.readFileSync(overlay, 'utf8'), item.host)) });
     files.delete(marker);
     item.files = files;
   }

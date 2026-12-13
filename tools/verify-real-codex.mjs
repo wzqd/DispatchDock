@@ -32,7 +32,7 @@ function desktopRunning() {
   return result.status === 1 ? false : result.status === 0 ? true : null;
 }
 async function verify(args) {
-  let model='gpt-6.2-astra', effort='high';
+  let model='gpt-6.3-astra', effort='high';
   for(let i=0;i<args.length;i+=2) {
     if (!['--model','--effort'].includes(args[i]) || !args[i+1]) throw Error(help);
     if(args[i]==='--model') model=args[i+1]; else effort=args[i+1];
@@ -80,7 +80,7 @@ async function verify(args) {
       });
     });
     // 只结束本次启动的验收观察进程，桌面队列和对话保留。
-    const timer=setTimeout(()=>child.kill(),240000);
+    const timer=setTimeout(()=>child.kill(),360000);
     const finished=done.finally(()=>clearTimeout(timer));
     finished.catch(()=>{});
     return {done:finished,trace};

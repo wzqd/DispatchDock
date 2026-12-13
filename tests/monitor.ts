@@ -20,6 +20,17 @@ test('对话执行位置以最新事件为准，只接受完整 UUID 并兼容�
     const t=parseRegistry(lines(row(),thread,{...thread,runner:'desktop'},{...thread,threadId:'../bad'}))[0];
     assert.equal(t.threadMode,'specified');assert.equal(t.threadId,thread.threadId);assert.equal(t.runner,'desktop');
 });
+test('016、017 识别托管只读评审，兼容旧记录和重复的对话准备事件',()=>{
+    const thread={v:1,event:'thread',id:'sample',threadId:'00000000-0000-4000-8000-000000000016',mode:'new',runner:'desktop'};
+    const start=row({managed:true,review:true,sandbox:'read-only',dispatcher:{host:'antigravity',session:null}});
+    const tasks=parseRegistry(lines(start,{...thread,ready:false},{...thread,settings:{model:'example'}}));
+    assert.equal(tasks.length,1);
+    assert.equal(tasks[0].dispatcher?.host,'antigravity');
+    assert.equal(tasks[0].review,true);
+    assert.equal(tasks[0].managed,true);
+    assert.equal(parseRegistry(lines(row()))[0].review,undefined);
+    assert.equal(parseRegistry(lines(row({review:true,sandbox:'workspace-write'})))[0].review,undefined);
+});
 test('任务搜索组合关键词、项目与状态，计数随搜索变化但不随状态筛选变化', () => {
     const base = parseRegistry(lines(row()))[0];
     const tasks = [

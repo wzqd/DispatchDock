@@ -43,14 +43,19 @@ function sections(text) {
   return { parts, named };
 }
 
-export function composeSkill(source, overlay = '') {
+export function composeSkill(source, overlay = '', host) {
   const base = frontmatter(source, true), extra = frontmatter(overlay);
   const body = sections(base.body), replacements = sections(extra.body);
   for (const key of replacements.named.keys()) if (!body.named.has(key)) throw new Error(`正文没有宿主段：${key}`);
   const name = fields => fields.get('name')?.replace(/^name:\s*/, '').trim().replace(/^(['"])(.*)\1$/, '$2');
   const fields = new Map([...base.fields, ...extra.fields]);
   if (!name(base.fields) || name(fields) !== name(base.fields)) throw new Error('合成不能改变 name');
-  const prefix = extra.fields.size ? `---\n${[...fields.values()].join('')}---\n` : base.prefix;
+  // Antigravity 的工具授权由宿主管理，不能把 Claude Code 的工具清单带过去。
+  if (host === 'antigravity') {
+    fields.delete('allowed-tools');
+    fields.delete('argument-hint');
+  }
+  const prefix = extra.fields.size || host === 'antigravity' ? `---\n${[...fields.values()].join('')}---\n` : base.prefix;
   const result = prefix + body.parts.map(part => replacements.named.get(part.name)?.text ?? part.text).join('');
   if (/<!--\s*\/?host:/.test(result)) throw new Error('合成结果残留宿主标记');
   return result;

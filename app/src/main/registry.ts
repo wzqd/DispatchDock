@@ -20,6 +20,7 @@ export function mergeLine(tasks: Map<string, Task>, line: string) {
             for (const key of ['raw', 'events', 'sandbox', 'agent', 'agentVersion'] as const)
                 if (typeof e[key] === 'string')
                     t[key] = e[key];
+            if (e.review === true && t.sandbox === 'read-only') t.review = true;
             if (e.dispatcher && typeof e.dispatcher.host === 'string')
                 t.dispatcher = { host: e.dispatcher.host, session: typeof e.dispatcher.session === 'string' ? e.dispatcher.session : null };
             t.managed = e.managed === true;

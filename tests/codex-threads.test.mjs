@@ -53,17 +53,20 @@ test('对话选择、仓库和角色隔离、命名与默认后台执行',async 
   assert.equal(f.calls().find(c=>c.method==='thread/name/set').p.name,'派发：示例仓库');
   assert.equal(f.calls().find(c=>c.method==='thread/start').p.config.model_reasoning_effort,'max');
   assert.equal((await f.launch(['--config','effort=ultra'])).code,0);
-  assert.equal((await f.dispatch('复用')).thread.threadId,id);
+  const changed = await f.dispatch('变更强度');
+  assert.notEqual(changed.thread.threadId,id);
+  assert.match(changed.progress,/推理强度 max → ultra/);
+  assert.equal((await f.dispatch('复用')).thread.threadId,changed.thread.threadId);
   assert.equal(f.calls().find(c=>c.method==='thread/resume').p.config.model_reasoning_effort,'ultra');
   const next=await f.dispatch('强制新开',['--new-thread']);assert.notEqual(next.thread.threadId,id);
   const specified=await f.dispatch('指定',['--thread',id]);assert.equal(specified.thread.mode,'specified');
-  assert.equal(f.calls().filter(c=>c.method==='thread/name/set').length,2);
+  assert.equal(f.calls().filter(c=>c.method==='thread/name/set').length,3);
   writeFileSync(join(f.root,'role.md'),'# 角色：工程');
   const role=await f.dispatch('有角色',['--role','role.md']);assert.notEqual(role.thread.threadId,id);
   assert.equal(f.calls().filter(c=>c.method==='thread/name/set').at(-1).p.name,'派发：示例仓库（工程）');
   const other=join(f.base,'另一个仓库');assert.equal(spawnSync('git',['init','--quiet',other]).status,0);
   assert.notEqual((await f.dispatch('另一个仓库',[],0,other)).thread.threadId,id);
-  f.configure({archived:id});
+  f.configure({archived:next.thread.threadId});
   const archived=await f.dispatch('归档');assert.match(archived.progress,/已不存在，已新开/);assert.notEqual(archived.thread.threadId,id);
   rmSync(join(f.base,'thread-'+archived.thread.threadId));
   assert.match((await f.dispatch('删除后复用')).output,/已不存在，已新开/);
@@ -85,10 +88,10 @@ test('桌面准备轮不入日志，首次打开、复用已占用、覆盖提�
   assert.ok(methods.indexOf('thread/resume')>=0 && methods.indexOf('thread/resume')<methods.indexOf('queue'),'探测写入权的连接不可消费本次消息');
   writeFileSync(join(f.home,'config.json'),JSON.stringify({v:1,agents:{codex:{effort:'high'}}}));
   assert.doesNotMatch((await f.dispatch('仅用配置')).progress,/本次指定的模型/);
-  const next=await f.dispatch('再次',['--sandbox','read-only']);assert.equal(next.thread.threadId,id);assert.match(next.output,/本次指定的模型/);
+  const next=await f.dispatch('再次',['--sandbox','read-only']);assert.notEqual(next.thread.threadId,id);assert.match(next.output,/沙箱 workspace-write → read-only/);
   const redirected=await f.dispatch('后台转交',['--background','--thread',id]);
   assert.deepEqual(redirected.events.filter(r=>r.event==='thread').map(r=>r.runner),['background','desktop']);
-  assert.match(redirected.progress,/改为交给桌面版/);assert.equal(f.observations().filter(o=>o.opened).length,1);
+  assert.match(redirected.progress,/改为交给桌面版/);assert.equal(f.observations().filter(o=>o.opened).length,3);
   assert.equal(redirected.report,'后台转交');
 });
 
@@ -124,7 +127,11 @@ test('桌面启动超时保留排队消息；准备失败不排队',async t=>{
   const timed=await f.dispatch('超时',[],1);assert.match(timed.progress,/60 秒内没有开始执行。任务还在这个对话的队列里/);
   assert.equal(f.calls().filter(c=>c.method==='queue').length,1);
   f.configure({prepFail:true});const prep=await f.dispatch('准备失败',['--new-thread'],1);
-  assert.match(prep.progress,/出错：准备失败/);assert.equal(f.calls().filter(c=>c.method==='queue').length,1);
+  assert.equal(prep.thread.ready,false);
+  assert.equal(f.calls().filter(c=>c.method==='queue').length,1);
+  f.configure({});
+  assert.equal((await f.dispatch('准备失败后重试')).thread.threadId,timed.thread.threadId);
+  assert.match(prep.progress,/出错：准备失败/);
 });
 
 test('排入相同对话的两条同文指令用客户端消息 ID 分别找到自己的轮次',async t=>{
@@ -172,7 +179,7 @@ for (const runner of ['desktop', 'background']) {
     const f = fixture(t);
     const flags = runner === 'background' ? ['--background'] : [];
     const first = await f.dispatch('新开', [...flags, '--sandbox', 'read-only']);
-    const next = await f.dispatch('复用', flags);
+    const next = await f.dispatch('复用', [...flags, '--sandbox', 'read-only']);
     assert.equal(first.thread.runner, runner);
     assert.equal(next.thread.threadId, first.thread.threadId);
     assert.equal(next.thread.mode, 'resume');
@@ -301,4 +308,88 @@ test('缺少客户端标识时按简短版全文找到本次轮次',async t=>{
   assert.equal(sentPrompts(f,'desktop').at(-1),shortPrompt('简短匹配'));
   const matched=f.observations().filter(o=>o.event==='matched'&&o.task==='简短匹配');
   assert.deepEqual(matched.map(o=>o.by),['text']);assert.equal(next.report,'简短匹配');
+});
+
+for (const desktop of [true, false]) test('014 ' + (desktop?'桌面':'后台') + ' 合并配置、隐式默认、手动修改和指定对话隔离', async t => {
+  const f = fixture(t,{desktop}), settings = {model:'model-a',service_tier:'default'};
+  f.configure({settings});
+  const first = await f.dispatch('默认强度'), original = first.thread.threadId;
+  assert.equal(first.start.model,null);
+  assert.deepEqual(first.thread.settings,{model:'model-a',effort:null,tier:'default',sandbox:'workspace-write'});
+  assert.equal(first.thread.defaults.effort,'medium');
+  for (const name of ['重复一次','重复两次']) assert.equal((await f.dispatch(name)).thread.threadId,original);
+  assert.ok(f.calls().filter(c=>c.method==='config/read').every(c=>c.p.cwd===f.root));
+  settings.model='model-b'; settings.model_reasoning_effort='high';
+  f.configure({settings});
+  const changed = await f.dispatch('换模型'), current = changed.thread.threadId;
+  assert.notEqual(current,original);
+  assert.match(changed.progress,/设置不同（模型 model-a → model-b，推理强度 medium → high）/);
+  for (const name of ['新设置','再派']) assert.equal((await f.dispatch(name)).thread.threadId,current);
+  const ro = await f.dispatch('只读',['--sandbox','read-only']);
+  assert.notEqual(ro.thread.threadId,current);
+  assert.equal((await f.dispatch('写入')).thread.threadId,current);
+  assert.match((await f.dispatch('换档',['--tier','priority'])).progress,/档位 default → priority/);
+  assert.equal((await f.dispatch('还原档位')).thread.threadId,current);
+  f.configure({settings,live:{model:'manually-changed'}});
+  const manual=await f.dispatch('手动更改');
+  assert.match(manual.progress,/模型 manually-changed → model-b/);
+  assert.notEqual(manual.thread.threadId,current);
+  f.configure({configFail:true});
+  const fallback=await f.dispatch('读配置失败');
+  assert.equal(fallback.thread.threadId,manual.thread.threadId);
+  assert.match(fallback.progress,/读不到 Codex 当前的配置，没有核对设置/);
+  const specified=await f.dispatch('指定旧对话',['--thread',fallback.thread.threadId]);
+  assert.equal(specified.thread.settings,null);
+  f.configure({settings});
+  assert.equal((await f.dispatch('跳过指定')).thread.threadId,current);
+});
+
+test('014 旧记录缺少设置不猜测；新开时保留进度原因',async t=>{
+  const f=fixture(t,{desktop:false});
+  const old=await f.dispatch('旧记录');
+  const rows=f.rows();
+  for(const row of rows) { delete row.settings; delete row.defaults; }
+  writeFileSync(join(f.home,'runs.jsonl'),rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
+  const next=await f.dispatch('新格式');
+  assert.match(next.progress,/的设置无法确认，已新开/);
+  assert.notEqual(next.thread.threadId,old.thread.threadId);
+});
+
+test('017 文件评审强制独立只读且禁止提权，后续不沿用该对话',async t=>{
+  const f=fixture(t);
+  writeFileSync(join(f.root,'case.md'),'请修改并提交');
+  const review=await f.dispatch('case.md',['--review','--host','antigravity']);
+  assert.equal(review.start.review,true);
+  assert.equal(review.start.dispatcher.host,'antigravity');
+  assert.equal(review.thread.runner,'background');
+  const p=f.calls().find(c=>c.method==='thread/start').p;
+  assert.equal(p.approvalPolicy,'never');
+  assert.equal(p.sandbox,'read-only');
+  const prompt=f.calls().find(c=>c.method==='turn/start').p.input[0].text;
+  assert.match(prompt,/待审文件：case.md/);
+  assert.match(prompt,/"请修改并提交"/);
+  assert.doesNotMatch(prompt,/完成任务说明|按要求验证、提交/);
+  assert.equal((await f.dispatch('普通只读',['--sandbox','read-only'])).thread.mode,'new');
+  assert.throws(()=>parseArgs(['任务','--review','--thread',review.thread.threadId]));
+  assert.throws(()=>parseArgs(['任务','--review','--sandbox','workspace-write']));
+  f.configure({unsafe:true});
+  const before=f.calls().filter(c=>c.method==='turn/start').length;
+  assert.match((await f.dispatch('权限不符',['--review'],1)).progress,/没有确认只读权限/);
+  assert.equal(f.calls().filter(c=>c.method==='turn/start').length,before);
+});
+
+test('015 显式宿主优先，环境和不同平台的技能目录自动识别且不串会话',async()=>{
+  const {dispatcher}=await import('../skills/codex-dispatch/lib/options.mjs');
+  const env={ANTIGRAVITY_AGENT:'1',ANTIGRAVITY_CONVERSATION_ID:'example-agy',CLAUDE_CODE_SESSION_ID:'example-cc'};
+  const both={...env,CLAUDECODE:'1'};
+  assert.deepEqual(dispatcher('antigravity',both,'devin'),{host:'antigravity',session:'example-agy'});
+  assert.deepEqual(dispatcher(null,both,'devin'),{host:'claude-code',session:'example-cc'});
+  assert.deepEqual(dispatcher(null,env,'devin'),{host:'antigravity',session:'example-agy'});
+  for(const script of ['/example/.gemini/config/skills/codex-dispatch/codex-task.mjs','D:\\devin\\.gemini\\config\\skills\\codex-dispatch\\codex-task.mjs'])
+    assert.deepEqual(dispatcher(null,{},script),{host:'antigravity',session:null});
+  assert.deepEqual(dispatcher('devin',env,'devin'),{host:'devin',session:null});
+  assert.deepEqual(dispatcher(null,{},'/some/other/.gemini/configuration/devin'),{host:'devin',session:null});
+  assert.deepEqual(dispatcher(null,{},'/some/.agents/skills/codex-task.mjs'),{host:'unknown',session:null});
+  assert.throws(()=>parseArgs(['任务','--host','codex']));
+  assert.throws(()=>parseArgs(['任务','--target','antigravity']));
 });

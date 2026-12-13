@@ -6,19 +6,30 @@ import { reverseRows, repoKey, findTerminal } from './wait.mjs';
 import { pidAlive, processCreated } from './process.mjs';
 import { validThreadId } from './paths.mjs';
 
-export function latestThread(file, root, role) {
-  const pending = new Map(), key = repoKey(root);
-  let best = null, order = 0;
+// 以 thread 追加顺序为准。先按对话去重，再关联 start，避免指定过的对话从早期记录重新入选。
+export function* threadCandidates(file, root, role) {
+  const pending = new Map(), seen = new Set(), key = repoKey(root);
+  const ordered = [];
+  let next = 0;
   for (const row of reverseRows(file)) {
-    if (row.event === 'thread' && validThreadId(row.threadId) && !pending.has(row.id))
-      pending.set(row.id, { threadId: row.threadId, order: ++order });
-    if (row.event !== 'start' || !pending.has(row.id)) continue;
-    const candidate = pending.get(row.id);
-    if ((!best || candidate.order < best.order) && (row.role ?? null) === role && typeof row.repo === 'string' && repoKey(row.repo) === key) best = candidate;
-    pending.delete(row.id);
-    if (best && ![...pending.values()].some(p => p.order < best.order)) break;
+    if (row.event === 'thread' && validThreadId(row.threadId) && !seen.has(row.threadId)) {
+      seen.add(row.threadId);
+      if (row.mode === 'specified' || row.ready === false) continue;
+      const item = { row };
+      pending.set(row.id, item);
+      ordered.push(item);
+    } else if (row.event === 'start' && pending.has(row.id)) {
+      pending.get(row.id).matches = !row.review && (!row.agent || row.agent === 'codex') && (row.role ?? null) === role &&
+        typeof row.repo === 'string' && repoKey(row.repo) === key;
+      pending.delete(row.id);
+      while (next < ordered.length && ordered[next].matches !== undefined) {
+        const item = ordered[next++];
+        if (item.matches) yield item.row;
+      }
+    }
   }
-  return best?.threadId;
+  // 没有 start 的残缺条目不应挡住其他候选。
+  for (; next < ordered.length; next++) if (ordered[next].matches) yield ordered[next].row;
 }
 
 // 旧历史有时没有客户端消息 ID。只有没有同标题的重叠派发时才允许按全文匹配。

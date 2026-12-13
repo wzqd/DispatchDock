@@ -20,7 +20,7 @@ export async function capturePackaged(win: BrowserWindow, out: string) {
     const click = async (selector: string) => { await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`); };
     await wait('!!document.querySelector(".wiz") && !document.querySelector("[data-pref=next]").disabled');
     await click('[data-pref=next]');
-    await wait('document.querySelectorAll("[data-choice][aria-checked=true]").length === 4');
+    await wait('document.querySelectorAll("[data-choice][aria-checked=true]").length === 6');
     await click('[data-pref=next]');
     await wait('!!document.querySelector("[data-setting=model]")');
     await click('[data-pref=next]');
@@ -32,13 +32,13 @@ export async function capturePackaged(win: BrowserWindow, out: string) {
     await wait('document.querySelector("[data-host-card=claude-code] .note").textContent.includes("已安装 2 个")');
     const hosts = [path.join(process.env.CLAUDE_CONFIG_DIR!, 'skills'), process.platform === 'win32'
         ? path.join(process.env.APPDATA!, 'devin', 'skills')
-        : path.join(process.env.HOME!, '.config', 'devin', 'skills')];
+        : path.join(process.env.HOME!, '.config', 'devin', 'skills'), path.join(process.env.HOME!, '.gemini', 'config', 'skills')];
     const installed = [];
     for (const host of hosts) for (const skill of ['codex-dispatch', 'dual-role-workflow']) {
         const record = JSON.parse(await readFile(path.join(host, skill, '.dispatchdock.json'), 'utf8'));
         assert.equal(record.version, app.getVersion());
         assert.ok((await readFile(path.join(host, skill, 'SKILL.md'), 'utf8')).length > 0);
-        installed.push({ host: host === hosts[0] ? 'claude-code' : 'devin', skill, version: record.version });
+        installed.push({ host: host === hosts[0] ? 'claude-code' : host === hosts[2] ? 'antigravity' : 'devin', skill, version: record.version });
     }
     assert.deepEqual(await readFile(path.join(hosts[0], 'codex-dispatch', 'codex-task.mjs')), await readFile(path.join(__dirname, 'skills', 'codex-dispatch', 'codex-task.mjs')));
     await click('[data-page=tasks]'); await click('[data-task=t1]');

@@ -48,11 +48,17 @@ rl.on('line', line => {
   log({ method: m.method, p, pid: process.pid });
   switch (m.method) {
     case 'initialize': return ok({});
+    case 'config/read': return config.configFail ? fail('无法读取配置') : ok({config:config.settings ?? {}});
     case 'thread/start': {
-      const id = randomUUID(); put('thread-' + id, { id }); return ok({ thread: { id } });
+      const id = randomUUID();
+      const thread = { id, model:p.model ?? config.settings?.model ?? 'default-model',
+        reasoningEffort:p.config?.model_reasoning_effort ?? config.settings?.model_reasoning_effort ?? 'medium' };
+      put('thread-' + id, thread);
+      return ok({thread, ...thread, approvalPolicy:p.approvalPolicy,
+        sandbox:{type:p.sandbox === 'read-only' && !config.unsafe ? 'readOnly' : 'workspaceWrite'}});
     }
     case 'thread/name/set': return ok({});
-    case 'thread/read': return get('thread-' + thread) ? ok({ thread: { id: thread } }) : fail('thread not found');
+    case 'thread/read': return get('thread-' + thread) ? ok({ thread: {...get('thread-' + thread), ...config.live} }) : fail('thread not found');
     case 'thread/list': return ok(page(config.archived ? [{ id: config.archived }] : []));
     case 'thread/resume': return config.occupied || fs.existsSync(file('opened-' + thread)) ? fail('already has an active writer') : ok({ thread: { id: thread } });
     case 'turn/start': {

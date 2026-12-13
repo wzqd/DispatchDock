@@ -612,12 +612,14 @@ test('宿主路径注入、显式指定未安装宿主、仅装工作流提示�
 test('macOS 宿主目录检测、隔离安装、派发及回退', t => {
   const s = setup(t), options = { env: s.env, platform: 'darwin' };
   fs.mkdirSync(join(s.env.HOME, '.config/devin'), { recursive: true });
+  fs.mkdirSync(join(s.env.HOME, '.gemini/config'), { recursive: true });
   const hosts = detectHosts(options);
   assert.equal(hosts[0].root, join(s.env.CLAUDE_CONFIG_DIR, 'skills'));
   assert.equal(hosts[1].root, join(s.env.HOME, '.config/devin/skills'));
-  assert.deepEqual(hosts.map(h => h.detected), [true, true]);
+  assert.equal(hosts[2].root, join(s.env.HOME, '.gemini/config/skills'));
+  assert.deepEqual(hosts.map(h => h.detected), [true, true, true]);
   const result = executePlan(createPlan(options), options);
-  assert.equal(result.changed.length, 4);
+  assert.equal(result.changed.length, 6);
   for (const h of hosts) {
     const target = join(h.root, 'codex-dispatch');
     assert.equal(installationStatus(target, h.host, 'codex-dispatch').state, 'owned');
@@ -668,4 +670,34 @@ test('限定回退仅恢复指定项；损坏的备份拒绝写入；无宿主�
   const s2 = setup(t); let asked = false;
   await runInstaller(['--claude-dir', join(s2.base, '不存在1'), '--devin-dir', join(s2.base, '不存在2')], { ...s2.options, interactive: true, ask: () => { asked = true; return ''; }, output() {} });
   assert.equal(asked, false); assert.equal(readConfig(s2.home).exists, false);
+});
+
+test('015 Antigravity 全局发现、合成、版本更新、备份和单宿主回退', async t => {
+  const s=setup(t), host='antigravity', options={...s.options,host};
+  const folder=join(s.env.USERPROFILE,'.gemini','config');
+  const status=()=>getStatus(options)[0];
+  assert.equal(status().detected,false);
+  fs.mkdirSync(folder,{recursive:true});
+  assert.equal(status().detected,true);
+  assert.equal(status().root,join(folder,'skills'));
+  install(s,{host});
+  for(const skill of status().skills) {
+    assert.equal(skill.state,'owned');
+    const body=fs.readFileSync(join(skill.target,'SKILL.md'),'utf8');
+    assert.doesNotMatch(body,/<!-- \/?host:|allowed-tools|argument-hint|TaskOutput/);
+    assert.match(body,/--host antigravity/);
+    assert.match(body,skill.skill==='codex-dispatch'?/manage_task/:/AGENTS\.md/);
+  }
+  const marker=join(s.target(host),'.dispatchdock.json');
+  write(marker,JSON.stringify({...JSON.parse(fs.readFileSync(marker)),version:'0.0.1'}));
+  const old=snapshot(s.target(host)), updated=install(s,{host});
+  assert.deepEqual(snapshot(join(updated.backup,host,'codex-dispatch')),old);
+  assert.equal(status().skills[0].version,version);
+  rollback(options);
+  assert.deepEqual(snapshot(s.target(host)),old);
+  assert.equal(fs.existsSync(s.target()),false);
+  assert.equal(fs.existsSync(join(s.base,'.agents')),false);
+  const custom=join(s.base,'自定义目录');
+  await runInstaller(['--host',host,'--antigravity-dir',custom,'--yes'],{...s.options,output(){}});
+  assert.equal(installationStatus(join(custom,'codex-dispatch'),host,'codex-dispatch').state,'owned');
 });

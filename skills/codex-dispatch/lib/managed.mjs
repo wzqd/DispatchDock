@@ -25,7 +25,9 @@ export function acceptsManaged(home, enabled) {
   try {
     const viewer = JSON.parse(readFileSync(join(home, 'viewer.json'), 'utf8'));
     if (viewer.acceptsManaged !== true || !Number.isSafeInteger(viewer.pid) || viewer.pid <= 0) return false;
-    process.kill(viewer.pid, 0); return true;
+    // 受限终端可能只能访问托管目录，不能查询桌面进程。仍由后续认领回执确认是否接手。
+    try { process.kill(viewer.pid, 0); return true; }
+    catch (error) { return error.code === 'EPERM' || error.code === 'EACCES'; }
   } catch { return false; }
 }
 export function validRequest(r) {
@@ -37,12 +39,13 @@ export function validRequest(r) {
     && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(r.name)
     && object(r.args) && typeof r.args.task === 'string' && !!r.args.task && typeof r.args.extra === 'string' && nullable(r.args.role) && nullable(r.args.spec)
     && (r.args.thread === undefined || nullable(r.args.thread) && r.args.thread !== '')
-    && ['newThread', 'background'].every(k => r.args[k] === undefined || typeof r.args[k] === 'boolean')
+    && ['newThread', 'background', 'review'].every(k => r.args[k] === undefined || typeof r.args[k] === 'boolean')
     && (r.args.overrides === undefined || Array.isArray(r.args.overrides) && r.args.overrides.every(key => overrideKeys.includes(key)))
     && !(r.args.thread && r.args.newThread)
     && object(r.settings) && ['model','effort','tier','path'].every(k => nullable(r.settings[k])) && typeof r.settings.sandbox === 'string'
+    && (!r.args.review || (r.args.newThread && r.args.background && r.settings.sandbox === 'read-only'))
     && (r.settings.path === null || isAbsolute(r.settings.path))
-    && object(r.dispatcher) && ['claude-code','devin','unknown'].includes(r.dispatcher.host) && nullable(r.dispatcher.session)
+    && object(r.dispatcher) && ['claude-code','antigravity','devin','unknown'].includes(r.dispatcher.host) && nullable(r.dispatcher.session)
     && object(r.env) && Object.entries(r.env).every(([key,value]) => environmentKeys.includes(key) && typeof value === 'string' && !value.includes('\0'));
 }
 export function existingPaths(root, name) {

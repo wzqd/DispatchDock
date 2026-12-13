@@ -1,10 +1,10 @@
 {
   "name": "dispatchdock",
   "private": true,
-  "version": "0.1.12",
+  "version": "0.1.13",
   "license": "MIT",
   "description": "Let one agent dispatch work to another, and watch, stop and review it in one place.",
-  "repository": "https://github.com/LBEILC/DispatchDock",
+  "repository": "https://github.com/wzqd/DispatchDock",
   "type": "module",
   "scripts": {
     "verify": "tsc --noEmit && node tools/verify-monitor.mjs && node --test",

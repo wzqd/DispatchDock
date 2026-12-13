@@ -2,7 +2,7 @@
   { id: 't1', day: 'run', name: '012-背包拖拽与堆叠', project: 'pixel-garden', host: 'Claude Code', role: '工程负责人', state: 'run', start: '15:21', dur: '18:42', last: '运行：npm test -- inventory', sandbox: 'workspace-write' },
   { id: 't2', day: 'run', name: '007-搜索结果分页', project: 'notes-web', host: 'Devin', role: '工程负责人', state: 'run', start: '15:36', dur: '4:05', last: '修改文件：src/search/Results.tsx', sandbox: 'workspace-write' },
   { id: 't3', day: 'today', name: '011-存档版本迁移', project: 'pixel-garden', host: 'Claude Code', role: '工程负责人', state: 'done', start: '14:02', dur: '22.4 分钟', commit: '4f2a9c1', sandbox: 'workspace-write' },
-  { id: 't4', day: 'today', name: '排查启动时白屏', record: 'task-20261008-1310', project: 'notes-web', host: 'Claude Code', role: null, state: 'done', start: '13:10', dur: '6.1 分钟', sandbox: 'read-only' },
+  { id: 't4', day: 'today', name: '排查启动时白屏', record: 'task-20261008-1310', project: 'notes-web', host: 'Antigravity', role: null, state: 'done', start: '13:10', dur: '6.1 分钟', sandbox: 'read-only' },
   { id: 't5', day: 'today', name: '006-导出 PDF', project: 'notes-web', host: 'Devin', role: '工程负责人', state: 'fail', exit: 1, start: '11:47', dur: '9.8 分钟', sandbox: 'workspace-write' },
   { id: 't6', day: 'today', name: '010-粒子特效对象池', project: 'pixel-garden', host: 'Claude Code', role: '工程负责人', state: 'stop', start: '10:05', dur: '3.2 分钟', sandbox: 'workspace-write' },
   { id: 't10', day: 'today', name: '013-粒子对象池重构', project: 'notes-web', host: 'Devin', role: '工程负责人', state: 'stop', signal: 'stopped-by-app', start: '10:15', dur: '3.2 分钟', sandbox: 'workspace-write' },

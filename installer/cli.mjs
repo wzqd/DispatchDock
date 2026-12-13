@@ -6,7 +6,7 @@ import { readCodexConfig } from './lib/codex-config.mjs';
 export function parseInstallerArgs(args) {
   const options = {};
   const flags = { '--status': 'status', '--dry-run': 'dryRun', '--yes': 'yes', '--replace-existing': 'replaceExisting', '--no-config': 'noConfig', '--rollback': 'rollback', '--uninstall': 'uninstall' };
-  const values = { '--host': 'host', '--skill': 'skill', '--claude-dir': 'claudeDir', '--devin-dir': 'devinDir' };
+  const values = { '--host': 'host', '--skill': 'skill', '--claude-dir': 'claudeDir', '--devin-dir': 'devinDir', '--antigravity-dir': 'antigravityDir' };
   for (let i = 0; i < args.length; i++) {
     if (flags[args[i]]) options[flags[args[i]]] = true;
     else if (values[args[i]] && args[i + 1] && !args[i + 1].startsWith('--')) options[values[args[i]]] = args[++i];
@@ -20,7 +20,7 @@ const stateText = item => ({ missing: '未安装', modified: '已存在（被改
 export function formatPlan(plan, statusOnly = false) {
   const lines = [`DispatchDock 技能安装（版本 ${version}）`, '', '派活方'];
   for (const h of plan.statuses) {
-    lines.push(`  ${h.host === 'claude-code' ? 'Claude Code' : 'Devin'}   ${!h.supported ? '不支持' : !h.detected && !plan.items.some(i => i.host === h.host) ? '未检测到' : h.root}`);
+    lines.push(`  ${h.host === 'claude-code' ? 'Claude Code' : h.host === 'antigravity' ? 'Antigravity' : 'Devin'}   ${!h.supported ? '不支持' : !h.detected && !plan.items.some(i => i.host === h.host) ? '未检测到' : h.root}`);
     if (statusOnly && !h.detected && h.root) lines.push(`    ${h.root}`);
     for (const entry of h.skills) {
       const item = plan.items.find(i => i.host === h.host && i.skill === entry.skill);
