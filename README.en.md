@@ -84,7 +84,15 @@ Open Claude Code or Antigravity in a Git repository and tell it what to hand off
 
 **Claude Code + Codex** works from the terminal and the Code tab of Claude Desktop. Start a new session after installing or updating the skills.
 
-**Antigravity + Codex** uses the global skills folder `~/.gemini/config/skills`. Install or update both skills in Connections, or run `node installer/install.mjs --host antigravity`. On Windows, enable managed mode and keep DispatchDock open if terminal restrictions prevent Codex from starting directly. Start a new `agy` session and choose an available model such as Neon.
+**Antigravity + Codex** uses the global skills folder `~/.gemini/config/skills`. Install or update both skills in Connections, or run `node installer/install.mjs --host antigravity`.
+
+If Neon reports `EPERM` when reading the settings in Roaming on Windows, keep the terminal sandbox enabled and use project mode in 0.1.14 or later.
+
+1. Update both DispatchDock and the Antigravity skills. In Connections → Antigravity, choose **Connect project** (连接项目…), select a trusted Git root and confirm managed mode.
+2. Keep DispatchDock running. Start a new `agy` session at that root, choose Neon and ask it to run `--check` with codex-dispatch, followed by `--config`. The connection card updates when the app receives the check.
+3. Ask Neon to delegate a concrete task, run the tests and read the report. After a disconnect, reconnect the same repository and use `--wait <record-name>` to retrieve the result before considering another dispatch.
+
+**Connect only trusted repositories.** Any program that can write to that folder can request Codex work in it. DispatchDock remembers one project at a time. Switch or disconnect it in Connections. Use Settings to change defaults. Project mode supports reading configuration and does not accept explicit `--thread` IDs.
 
 DispatchDock reuses the latest thread with matching repository, role, model, reasoning effort, service tier and sandbox. The optional `persistent` effort may increase usage. Use `--review` for an independent read-only background review. DispatchDock includes the contents of explicitly selected Markdown and text files up to 48 KiB inside the repository in the review prompt.
 

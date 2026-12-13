@@ -33,6 +33,12 @@ export const c = {
 
 // 以下逐项取自 004 任务说明与界面定稿。
 export const p = {
+    connectProject: '连接项目…', changeProject: '切换项目…', disconnectProject: '断开', projectUnavailable: '项目托管服务不可用，请重新启动软件',
+    trustProject: '允许这个项目向 Codex 派发任务？', trustConfirm: '连接并开启托管',
+    trustDetail: '仅连接可信的 Git 仓库。能写入此目录的程序可以让 Codex 在该项目内工作。连接会被记住，切换或断开即可撤销。此操作会开启 DispatchDock 的托管设置。',
+    projectTitle: '受限终端', projectHint: '连接仓库后，Neon 可以在保留终端沙箱的情况下使用托管。',
+    projectPending: '等待实际检查', projectCheck: '在该仓库根目录让 Neon 用 codex-dispatch 运行 --check，此处会自动更新。',
+    projectOk: '已收到检查', projectDone: '已收到任务结果', projectOff: '托管已关闭，去设置页开启后再派发。',
     subtitle: '谁在派活、谁在干活', detect: '重新检测', detected: '已检测到', missingHost: '未检测到',
     dispatchers: '派活方', workers: '干活方', dispatchHelp: '在这些工具里装上技能，它们就能把工作派给 Codex。装之前会备份原来的版本，可以回退。', workerHelp: '实际执行任务的程序。v0.1 只支持 Codex CLI。',
     hostMissing: (host: string) => `没有找到 ${host}。装好以后点右上角"重新检测"。`,

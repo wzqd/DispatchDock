@@ -82,7 +82,15 @@ v0.1 支持：
 
 **Claude Code + Codex** 可以在终端或 Claude 桌面端的 Code 页使用。安装或更新技能后新开会话。
 
-**Antigravity + Codex** 在「连接」页给 Antigravity 安装或更新两个技能，也可以运行 `node installer/install.mjs --host antigravity`。它使用全局目录 `~/.gemini/config/skills`。在 Windows 上推荐在「设置」里开启托管并保持 DispatchDock 运行，受限终端可能无法直接启动 Codex。新开 `agy` 会话，选择 Neon 等可用模型派活。
+**Antigravity + Codex** 在「连接」页给 Antigravity 安装或更新两个技能，也可以运行 `node installer/install.mjs --host antigravity`。它使用全局目录 `~/.gemini/config/skills`。
+
+在 Windows 的受限终端里，Neon 可能读不到 Roaming 下的配置，提示 `EPERM`。使用 0.1.14 或更新版本时可以保留终端沙箱。
+
+1. 更新 DispatchDock 和 Antigravity 的技能。在「连接 → Antigravity」点击「连接项目…」，选择可信的 Git 仓库根目录，确认「连接并开启托管」。
+2. 保持 DispatchDock 运行，在同一目录新开 `agy` 会话，选择 Neon。告诉它「用 codex-dispatch 运行 --check，成功后用 --config 核对配置」。正常时连接页会自动显示「已收到检查」。
+3. 给 Neon 一条具体任务，例如「让 Codex 给现有的解析函数补一个边界测试，运行测试并读回汇报」。如果会话断开，重新连接同一仓库后用 `--wait <记录名>` 取回结果，避免重复派发。
+
+**仅连接可信仓库。** 能写入项目目录的程序可以请求 Codex 在该仓库工作。连接会被记住，一次只连接一个项目，可在连接页切换或断开。项目连接期间用设置页修改默认值，技能只能查询配置，也不能用 `--thread` 指定对话。
 
 普通任务自动接着同一仓库、角色、模型、推理强度、服务档位和沙箱都匹配的最近对话。设置页可选 `persistent`，用量可能增加。用 `--review` 会另开一个只读后台对话，工程实现和复核可以分开派。仓库内明确指定的 48 KiB 以内 Markdown 或文本评审文件会随请求发送给 Codex。
 

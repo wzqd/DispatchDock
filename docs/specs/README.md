@@ -13,3 +13,4 @@
 | [015](015-antigravity-host.md) | Antigravity 当派活方：Antigravity + Codex，不做三方 | 已验收 |
 | [016](016-antigravity-managed.md) | Antigravity 托管、等待、停止与监控 | 已验收 |
 | [017](017-paired-review.md) | 两方独立只读评审、工程自主实现和复核 | 已验收 |
+| [018](018-antigravity-sandbox.md) | Antigravity 受限终端的项目托管与真实派发 | 已验收 |
