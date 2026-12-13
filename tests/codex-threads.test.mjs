@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, readdirSync, realpathSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -318,7 +318,10 @@ for (const desktop of [true, false]) test('014 ' + (desktop?'桌面':'后台') +
   assert.deepEqual(first.thread.settings,{model:'model-a',effort:null,tier:'default',sandbox:'workspace-write'});
   assert.equal(first.thread.defaults.effort,'medium');
   for (const name of ['重复一次','重复两次']) assert.equal((await f.dispatch(name)).thread.threadId,original);
-  assert.ok(f.calls().filter(c=>c.method==='config/read').every(c=>c.p.cwd===f.root));
+  // macOS 上临时目录的 /var 和子进程 cwd 的 /private/var 指向同一个位置。
+  const reads=f.calls().filter(c=>c.method==='config/read');
+  assert.equal(reads.length,3);
+  for (const {p} of reads) assert.equal(realpathSync(p.cwd),realpathSync(f.root));
   settings.model='model-b'; settings.model_reasoning_effort='high';
   f.configure({settings});
   const changed = await f.dispatch('换模型'), current = changed.thread.threadId;
